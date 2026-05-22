@@ -30,6 +30,7 @@ export interface Bucket {
   CreationDate: string
   ObjectCount: string
   TotalSize: string
+  StorageType?: 'MINIO' | 'LOCAL' | 'OSS'
 }
 
 // --- Objects ---
@@ -102,4 +103,27 @@ export interface RecycleItem {
 export interface UploadPart {
   partNumber: number
   etag: string
+}
+
+// --- Upload Response with Instant Upload ---
+export interface UploadInitResponse {
+  objectKey: string
+  etag: string
+  instant: boolean
+}
+
+// --- Presigned URL ---
+export interface PresignedUrlRequest {
+  bucket: string
+  objectKey: string
+  method?: 'GET' | 'PUT'
+  expiry?: number
+}
+
+export interface PresignedUrlResponse {
+  url: string
+  method: string
+  expiresIn: number
+  bucket: string
+  objectKey: string
 }

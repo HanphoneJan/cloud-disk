@@ -78,5 +78,37 @@
     "filesLabel": "文件：",
     "copySuccess": "已复制",
     "copyFailed": "复制失败"
+  },
+  "presignedUrl": {
+    "title": "预签名链接",
+    "desc": "此链接可直接访问 MinIO，无需认证，有时效性",
+    "method": "方法",
+    "expiresIn": "有效期",
+    "seconds": "秒",
+    "copySuccess": "已复制到剪贴板",
+    "copyFailed": "复制失败"
+  },
+  "copyObject": {
+    "title": "复制对象",
+    "desc": "将文件复制到当前 Bucket 的其他位置",
+    "destPlaceholder": "目标路径，如 folder/copy.txt",
+    "copySuccess": "复制成功",
+    "copyFailed": "复制失败"
+  },
+  "fileBrowser": {
+    "selectBucket": "选择一个 Bucket",
+    "createFolderTitle": "创建文件夹",
+    "createFolderDesc": "请输入新文件夹的名称。",
+    "folderPlaceholder": "文件夹名称",
+    "deleteDialogTitle": "删除",
+    "deleteDialogDesc": "确定要删除",
+    "deleteDialogNote": "此操作不可撤销。",
+    "searchPlaceholder": "搜索文件...",
+    "bucketEmpty": "此 Bucket 为空",
+    "bucketEmptyHint": "上传文件或创建文件夹即可开始",
+    "bucketPrefix": "创建于",
+    "folderLabel": "文件夹",
+    "instantUpload": "秒传命中，跳过上传",
+    "computingHash": "正在计算文件指纹..."
   }
 }

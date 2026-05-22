@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.apache.shardingsphere.driver.api.ShardingSphereDataSourceFactory;
 import org.apache.shardingsphere.infra.algorithm.core.config.AlgorithmConfiguration;
 import org.apache.shardingsphere.infra.config.mode.ModeConfiguration;
+import org.apache.shardingsphere.infra.config.mode.ModeConfiguration;
 import org.apache.shardingsphere.infra.config.rule.RuleConfiguration;
 import org.apache.shardingsphere.readwritesplitting.config.ReadwriteSplittingRuleConfiguration;
 import org.apache.shardingsphere.readwritesplitting.config.rule.ReadwriteSplittingDataSourceGroupRuleConfiguration;
@@ -27,13 +28,13 @@ public class ShardingSphereConfig {
 
     private static final Logger log = LoggerFactory.getLogger(ShardingSphereConfig.class);
 
-    @Value("${MYSQL_HOST:localhost}")
+    @Value("${MYSQL_HOST:mysql}")
     private String mysqlHost;
-    @Value("${MYSQL_SLAVE_HOST:localhost}")
+    @Value("${MYSQL_SLAVE_HOST:mysql-slave}")
     private String mysqlSlaveHost;
-    @Value("${MYSQL_PORT:33306}")
+    @Value("${MYSQL_PORT:3306}")
     private int mysqlPort;
-    @Value("${MYSQL_SLAVE_PORT:33307}")
+    @Value("${MYSQL_SLAVE_PORT:3306}")
     private int mysqlSlavePort;
     @Value("${MYSQL_USER:root}")
     private String mysqlUser;

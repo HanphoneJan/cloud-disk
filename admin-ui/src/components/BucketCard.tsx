@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { Bucket } from '@/types/api'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { HardDrive, MoreHorizontal, Trash2 } from 'lucide-react'
-import { formatRelativeTime, formatBytes } from '@/lib/utils'
+import { formatRelativeTime, formatBytes, cn } from '@/lib/utils'
 
 interface BucketCardProps {
   bucket: Bucket
@@ -34,7 +35,22 @@ export default function BucketCard({ bucket, onDelete }: BucketCardProps) {
             <HardDrive className="w-5 h-5 text-primary" />
           </div>
           <div className="min-w-0">
-            <p className="font-medium text-sm truncate">{bucket.Name}</p>
+            <div className="flex items-center gap-2">
+              <p className="font-medium text-sm truncate">{bucket.Name}</p>
+              {bucket.StorageType && (
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px] px-1 py-0 h-4",
+                    bucket.StorageType === 'MINIO' && "text-blue-500 border-blue-200 bg-blue-50",
+                    bucket.StorageType === 'LOCAL' && "text-green-500 border-green-200 bg-green-50",
+                    bucket.StorageType === 'OSS' && "text-orange-500 border-orange-200 bg-orange-50"
+                  )}
+                >
+                  {bucket.StorageType}
+                </Badge>
+              )}
+            </div>
             <p className="text-xs text-slate-400">
               {formatRelativeTime(bucket.CreationDate)}
             </p>

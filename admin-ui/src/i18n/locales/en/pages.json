@@ -78,5 +78,37 @@
     "filesLabel": "Files:",
     "copySuccess": "Copied",
     "copyFailed": "Copy failed"
+  },
+  "presignedUrl": {
+    "title": "Presigned URL",
+    "desc": "This URL provides direct access to MinIO without authentication. It expires after the specified time.",
+    "method": "Method",
+    "expiresIn": "Expires In",
+    "seconds": "seconds",
+    "copySuccess": "Copied to clipboard",
+    "copyFailed": "Failed to copy"
+  },
+  "copyObject": {
+    "title": "Copy Object",
+    "desc": "Copy file to another location in the current bucket",
+    "destPlaceholder": "Target path, e.g., folder/copy.txt",
+    "copySuccess": "Copy successful",
+    "copyFailed": "Copy failed"
+  },
+  "fileBrowser": {
+    "selectBucket": "Select a Bucket",
+    "createFolderTitle": "Create Folder",
+    "createFolderDesc": "Enter a name for the new folder.",
+    "folderPlaceholder": "Folder name",
+    "deleteDialogTitle": "Delete",
+    "deleteDialogDesc": "Are you sure you want to delete",
+    "deleteDialogNote": "This action cannot be undone.",
+    "searchPlaceholder": "Search files...",
+    "bucketEmpty": "This bucket is empty",
+    "bucketEmptyHint": "Upload files or create folders to get started",
+    "bucketPrefix": "Created",
+    "folderLabel": "Folder",
+    "instantUpload": "Instant upload hit, skipping upload",
+    "computingHash": "Computing file hash..."
   }
 }

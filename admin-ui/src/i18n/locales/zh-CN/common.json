@@ -21,7 +21,12 @@
     "emptyAll": "全部清空",
     "browseFiles": "浏览文件",
     "newFolder": "新建文件夹",
-    "createBucket": "创建 Bucket"
+    "createBucket": "创建 Bucket",
+    "loadMore": "加载更多",
+    "batchDelete": "批量删除",
+    "selectAll": "全选",
+    "deselectAll": "取消全选",
+    "copy": "复制"
   },
   "status": {
     "active": "生效中",
@@ -35,7 +40,10 @@
     "emptying": "清空中...",
     "signingIn": "登录中...",
     "restoring": "恢复中...",
-    "downloading": "下载中..."
+    "downloading": "下载中...",
+    "loadingMore": "加载中...",
+    "computingHash": "正在计算文件指纹...",
+    "instantUpload": "秒传命中，跳过上传"
   },
   "error": {
     "failedToLoad": "加载失败",
@@ -61,7 +69,8 @@
   "confirm": {
     "areYouSure": "确定要执行此操作吗？",
     "cannotUndo": "此操作不可撤销",
-    "deleteWarning": "确定要删除吗？此操作不可撤销。"
+    "deleteWarning": "确定要删除吗？此操作不可撤销。",
+    "batchDeleteWarning": "确定要删除选中的 {count} 个文件吗？"
   },
   "table": {
     "name": "名称",
@@ -83,7 +92,9 @@
   "contextMenu": {
     "download": "下载",
     "share": "分享",
-    "delete": "删除"
+    "delete": "删除",
+    "presign": "生成预签名链接",
+    "copyTo": "复制到..."
   },
   "language": {
     "label": "EN"

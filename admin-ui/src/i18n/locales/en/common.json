@@ -21,7 +21,12 @@
     "emptyAll": "Empty All",
     "browseFiles": "Browse files",
     "newFolder": "New Folder",
-    "createBucket": "Create Bucket"
+    "createBucket": "Create Bucket",
+    "loadMore": "Load More",
+    "batchDelete": "Batch Delete",
+    "selectAll": "Select All",
+    "deselectAll": "Deselect All",
+    "copy": "Copy"
   },
   "status": {
     "active": "active",
@@ -35,7 +40,10 @@
     "emptying": "Emptying...",
     "signingIn": "Signing in...",
     "restoring": "Restoring...",
-    "downloading": "Downloading..."
+    "downloading": "Downloading...",
+    "loadingMore": "Loading...",
+    "computingHash": "Computing file hash...",
+    "instantUpload": "Instant upload hit, skipping upload"
   },
   "error": {
     "failedToLoad": "Failed to load",
@@ -61,7 +69,8 @@
   "confirm": {
     "areYouSure": "Are you sure?",
     "cannotUndo": "This cannot be undone",
-    "deleteWarning": "Are you sure you want to delete this? This cannot be undone."
+    "deleteWarning": "Are you sure you want to delete this? This cannot be undone.",
+    "batchDeleteWarning": "Are you sure you want to delete {count} selected files?"
   },
   "table": {
     "name": "Name",
@@ -83,7 +92,9 @@
   "contextMenu": {
     "download": "Download",
     "share": "Share",
-    "delete": "Delete"
+    "delete": "Delete",
+    "presign": "Generate Presigned URL",
+    "copyTo": "Copy to..."
   },
   "language": {
     "label": "中"

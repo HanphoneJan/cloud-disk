@@ -38,6 +38,8 @@ services:
       - "33307:3306"
     volumes:
       - mysql_slave_data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./sql/init-shard.sql:/docker-entrypoint-initdb.d/02-init-shard.sql
       - ./scripts/my-slave.cnf:/etc/mysql/conf.d/my-custom.cnf
     networks:
       - cloud-disk-net

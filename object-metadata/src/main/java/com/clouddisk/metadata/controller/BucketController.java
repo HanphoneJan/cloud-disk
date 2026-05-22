@@ -56,6 +56,7 @@ public class BucketController {
                     m.put("CreationDate", b.getCreatedAt() != null ? b.getCreatedAt().toString() : "");
                     m.put("ObjectCount", String.valueOf(objectCount));
                     m.put("TotalSize", String.valueOf(totalSize));
+                    m.put("StorageType", b.getStorageType() != null ? b.getStorageType() : "");
                     return m;
                 })
                 .collect(Collectors.toList());

@@ -1,6 +1,6 @@
 import apiClient from './client'
 import { getBaseUrl } from './base-url'
-import type { ApiResponse, ObjectListParams, ObjectListResponse, UploadPart } from '@/types/api'
+import type { ApiResponse, ObjectListParams, ObjectListResponse, UploadPart, PresignedUrlResponse, UploadInitResponse } from '@/types/api'
 
 export async function listObjects(params: ObjectListParams): Promise<ObjectListResponse> {
   const searchParams = new URLSearchParams()
@@ -20,11 +20,19 @@ export async function uploadFile(
   bucket: string,
   key: string,
   body: Blob | ArrayBuffer,
-  contentType: string
-): Promise<void> {
-  await apiClient.put(`/${encodeURIComponent(bucket)}/${encodePath(key)}`, body, {
-    headers: { 'Content-Type': contentType },
-  })
+  contentType: string,
+  md5Hash?: string
+): Promise<UploadInitResponse> {
+  const headers: Record<string, string> = { 'Content-Type': contentType }
+  if (md5Hash) {
+    headers['x-cloud-disk-md5'] = md5Hash
+  }
+  const res = await apiClient.put<ApiResponse<UploadInitResponse>>(
+    `/${encodeURIComponent(bucket)}/${encodePath(key)}`,
+    body,
+    { headers }
+  )
+  return res.data.data!
 }
 
 export async function downloadFile(bucket: string, key: string): Promise<Blob> {
@@ -37,6 +45,15 @@ export async function downloadFile(bucket: string, key: string): Promise<Blob> {
 
 export async function deleteObject(bucket: string, key: string): Promise<void> {
   await apiClient.delete(`/${encodeURIComponent(bucket)}/${encodePath(key)}`)
+}
+
+export async function deleteObjects(bucket: string, keys: string[]): Promise<string[]> {
+  const res = await apiClient.post<ApiResponse<{ Deleted: { Key: string }[] }>>(
+    `/${encodeURIComponent(bucket)}`,
+    { objects: keys.map(k => ({ key: k })) },
+    { params: { delete: '' } }
+  )
+  return res.data.data!.Deleted.map(d => d.Key)
 }
 
 // Multipart upload
@@ -108,4 +125,23 @@ export function encodePath(path: string): string {
     .split('/')
     .map((segment) => encodeURIComponent(segment))
     .join('/')
+}
+
+export async function generatePresignedUrl(
+  bucket: string, objectKey: string, method: 'GET' | 'PUT' = 'GET', expiry: number = 3600
+): Promise<PresignedUrlResponse> {
+  const res = await apiClient.post<ApiResponse<PresignedUrlResponse>>(
+    `/${encodeURIComponent(bucket)}/${encodePath(objectKey)}`,
+    null,
+    { params: { 'presigned-url': '', method, expiry } }
+  )
+  return res.data.data!
+}
+
+export async function copyObject(srcBucket: string, srcKey: string, destBucket: string, destKey: string): Promise<void> {
+  await apiClient.put(
+    `/${encodeURIComponent(destBucket)}/${encodePath(destKey)}`,
+    null,
+    { headers: { 'x-copy-source': `/${srcBucket}/${srcKey}` } }
+  )
 }
