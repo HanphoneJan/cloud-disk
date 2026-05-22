@@ -1,0 +1,155 @@
+server:
+  port: 38080
+  netty:
+    connection-timeout: 30000
+
+spring:
+  config:
+    import: nacos:gateway.yaml
+  main:
+    web-application-type: reactive
+    allow-bean-definition-overriding: true
+  autoconfigure:
+    exclude:
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+  application:
+    name: gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER:localhost:38848}
+        failure-tolerance-enabled: true
+      config:
+        server-addr: ${NACOS_SERVER:localhost:38848}
+        file-extension: yaml
+        group: DEFAULT_GROUP
+        namespace: ${NACOS_NAMESPACE:public}
+        import-check:
+          enabled: false
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:localhost:38858}
+        port: 38719
+      eager: true
+    gateway:
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 30s
+        pool:
+          type: elastic
+          max-idle-time: 15s
+          max-connections: 4000
+          acquire-timeout: 5000
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      routes:
+        # Auth + API → object-metadata
+        - id: auth-and-api
+          uri: lb://object-metadata
+          predicates:
+            - Path=/login,/register,/logout,/me,/api/**
+          filters:
+            - StripPrefix=0
+
+        # Root: listBuckets → object-metadata
+        - id: list-buckets
+          uri: lb://object-metadata
+          predicates:
+            - Path=/
+            - Method=GET
+          filters:
+            - StripPrefix=0
+
+        # Bucket 管理 → object-metadata
+        - id: bucket-admin
+          uri: lb://object-metadata
+          predicates:
+            - Path=/{bucket}
+            - Method=PUT,DELETE,HEAD
+          filters:
+            - StripPrefix=0
+
+        # Admin 管理接口 → object-metadata
+        - id: admin-apis
+          uri: lb://object-metadata
+          predicates:
+            - Path=/admin/**
+          filters:
+            - StripPrefix=0
+
+        # 分享链接 → object-metadata
+        - id: share-apis
+          uri: lb://object-metadata
+          predicates:
+            - Path=/share/**
+          filters:
+            - StripPrefix=0
+
+        # ListObjectsV2 → object-metadata
+        - id: list-objects
+          uri: lb://object-metadata
+          predicates:
+            - Path=/{bucket}
+            - Query=list-type
+          filters:
+            - StripPrefix=0
+
+        # Multipart Upload 操作 → object-storage
+        - id: multipart-uploads
+          uri: lb://object-storage
+          predicates:
+            - Path=/{bucket}/{*objectKey}
+            - Query=uploads,uploadId,partNumber
+          filters:
+            - StripPrefix=0
+
+        # GetObject, HeadObject → object-storage
+        - id: object-storage-get
+          uri: lb://object-storage
+          predicates:
+            - Path=/{bucket}/{*objectKey}
+            - Method=GET,HEAD
+          filters:
+            - StripPrefix=0
+
+        # Pre-signed URL 生成 → object-storage
+        - id: presigned-url
+          uri: lb://object-storage
+          predicates:
+            - Path=/{bucket}/{*objectKey}
+            - Method=POST
+            - Query=presigned-url
+          filters:
+            - StripPrefix=0
+
+        # PutObject, DeleteObject, DeleteObjects, CopyObject → object-storage
+        - id: object-storage-write
+          uri: lb://object-storage
+          predicates:
+            - Path=/{bucket}/{*objectKey}
+            - Method=PUT,DELETE,POST
+          filters:
+            - StripPrefix=0
+
+  data:
+    redis:
+      cluster:
+        nodes: ${REDIS_CLUSTER_NODES:localhost:37000,localhost:37001,localhost:37002,localhost:37003,localhost:37004,localhost:37005}
+      lettuce:
+        cluster:
+          refresh:
+            adaptive: true
+
+clouddisk:
+  redis:
+    cluster-nodes: ${REDIS_CLUSTER_NODES:localhost:37000,localhost:37001,localhost:37002,localhost:37003,localhost:37004,localhost:37005}
+
+jwt:
+  secret: ${JWT_SECRET:cloud-disk-jwt-secret-key-2026-must-be-256-bits!!}
+
+logging:
+  level:
+    com.clouddisk: DEBUG
+    org.springframework.cloud.gateway: INFO

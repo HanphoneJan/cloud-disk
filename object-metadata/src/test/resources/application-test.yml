@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: object-metadata-test
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.apache.shardingsphere.spring.boot.ShardingSphereAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+    sentinel:
+      enabled: false
+  rabbitmq:
+    listener:
+      direct:
+        auto-startup: false
+      simple:
+        auto-startup: false
+
+jwt:
+  secret: test-jwt-secret-key-for-api-tests-at-least-256-bits-long!!
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true

@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: object-storage-test
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.apache.shardingsphere.spring.boot.ShardingSphereAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+    sentinel:
+      enabled: false
+  rabbitmq:
+    listener:
+      direct:
+        auto-startup: false
+      simple:
+        auto-startup: false
+
+minio:
+  endpoint: http://localhost:39000
+  access-key: test
+  secret-key: testtest
+
+storage:
+  local:
+    base-path: ./target/test-data
+  oss:
+    endpoint: oss-cn-hangzhou.aliyuncs.com
+    access-key-id: test
+    access-key-secret: test
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true

@@ -1,0 +1,82 @@
+{
+  "login": {
+    "title": "Cloud Disk",
+    "subtitle": "登录到您的账户",
+    "username": "用户名",
+    "usernamePlaceholder": "请输入用户名",
+    "password": "密码",
+    "passwordPlaceholder": "请输入密码"
+  },
+  "myFiles": {
+    "title": "我的文件"
+  },
+  "buckets": {
+    "title": "Bucket 管理",
+    "createDialogTitle": "创建 Bucket",
+    "createDialogDesc": "请输入新 Bucket 的唯一名称。",
+    "createPlaceholder": "Bucket 名称（例如：my-photos）",
+    "namingRule": "仅支持小写字母 a-z、数字 0-9、点号 . 和连字符 -，长度 3-63 个字符，必须字母或数字开头和结尾，不支持中文",
+    "deleteDialogTitle": "删除 Bucket",
+    "deleteDialogDesc": "确定要删除",
+    "deleteDialogNote": "Bucket 必须为空。此操作不可撤销。",
+    "created": "创建于",
+    "storageType": "存储类型",
+    "storageLocal": "本地存储",
+    "storageOss": "阿里云 OSS"
+  },
+  "fileBrowser": {
+    "selectBucket": "选择一个 Bucket",
+    "createFolderTitle": "创建文件夹",
+    "createFolderDesc": "请输入新文件夹的名称。",
+    "folderPlaceholder": "文件夹名称",
+    "deleteDialogTitle": "删除",
+    "deleteDialogDesc": "确定要删除",
+    "deleteDialogNote": "此操作不可撤销。",
+    "searchPlaceholder": "搜索文件...",
+    "bucketEmpty": "此 Bucket 为空",
+    "bucketEmptyHint": "上传文件或创建文件夹即可开始",
+    "bucketPrefix": "创建于",
+    "folderLabel": "文件夹"
+  },
+  "shares": {
+    "title": "分享管理",
+    "searchPlaceholder": "搜索分享...",
+    "revokeDialogTitle": "撤销分享",
+    "revokeDialogDesc": "确定要撤销此分享吗？分享链接将立即失效。",
+    "tokenLabel": "Token：",
+    "filesLabel": "文件：",
+    "fileCount": "{{count}} 个文件",
+    "moreFiles": "...还有 {{count}} 个"
+  },
+  "recycleBin": {
+    "title": "回收站",
+    "permanentDeleteTitle": "永久删除",
+    "permanentDeleteDesc": "将永久删除",
+    "permanentDeleteNote": "，此操作不可撤销。",
+    "emptyTitle": "清空回收站",
+    "emptyDesc": "确定要永久删除回收站中的全部",
+    "emptyNote": "个项目吗？此操作不可撤销。"
+  },
+  "shareAccess": {
+    "title": "分享文件",
+    "subtitle": "有人通过 Cloud Disk 与您分享了文件",
+    "passwordProtected": "此分享受密码保护",
+    "passwordHint": "请输入密码以查看分享文件",
+    "passwordPlaceholder": "请输入密码",
+    "poweredBy": "由 Cloud Disk 提供支持"
+  },
+  "createShare": {
+    "successTitle": "分享链接已创建",
+    "createTitle": "创建分享链接",
+    "successDesc": "复制下方链接分享给他人。",
+    "createDescFile": "个文件来自",
+    "passwordProtection": "密码保护",
+    "passwordPlaceholder": "请输入密码",
+    "expireMinutes": "过期时间（分钟）",
+    "limitDownloads": "限制下载次数",
+    "maxDownloadsPlaceholder": "最大下载次数",
+    "filesLabel": "文件：",
+    "copySuccess": "已复制",
+    "copyFailed": "复制失败"
+  }
+}

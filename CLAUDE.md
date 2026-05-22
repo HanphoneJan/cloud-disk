@@ -1,0 +1,200 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Build & Run
+
+```bash
+# 编译（Makefile 自动加载 .env 中的 JAVA_HOME）
+make package        # mvn package（含测试）
+make package-fast   # mvn package -DskipTests（跳过测试）
+make test           # mvn test
+make clean          # mvn clean
+
+# 初次启动全部服务
+docker compose up -d
+
+# 查看状态
+docker compose ps
+
+# 查看日志
+docker compose logs -f gateway
+docker compose logs -f object-storage
+docker compose logs -f object-metadata
+
+# 验证网关可用
+curl -s -w "\nHTTP:%{http_code}" -X POST http://localhost:38080/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"123456"}'
+```
+
+### 启动依赖链
+
+`depends_on` 条件确保以下启动顺序（配置在 docker-compose.yml 中）：
+
+```
+MySQL (healthy) ──→ MySQL 主从复制 init
+                ──→ XXL-Job Admin
+Nacos (healthy) ─────────────→ gateway
+Redis 6节点 (healthy) ──→ Redis Cluster init (exit 0) ──→ gateway
+                                                         → object-storage
+                                                         → object-metadata
+```
+
+业务服务在 **Nacos healthy 且 Redis Cluster init 成功退出** 之后才会启动。
+
+### 重启操作（按场景选择）
+
+#### 场景一：仅重启业务服务（代码变更后）
+
+```bash
+# 1. 编译
+make package-fast
+
+# 2a. 重建镜像 + 重建容器（需要 Docker Hub 连通）
+docker compose build gateway object-storage object-metadata
+docker compose up -d --force-recreate gateway object-storage object-metadata
+
+# 2b. Docker Hub 不可达时的替代方案（docker cp 直传 JAR）
+docker cp gateway/target/gateway-1.0.0-SNAPSHOT.jar cloud-disk-gateway:/app/app.jar
+docker cp object-storage/target/object-storage-1.0.0-SNAPSHOT.jar cloud-disk-object-storage:/app/app.jar
+docker cp object-metadata/target/object-metadata-1.0.0-SNAPSHOT.jar cloud-disk-object-metadata:/app/app.jar
+docker compose up -d --force-recreate gateway object-storage object-metadata
+
+# 3. 验证
+docker compose ps
+curl -s -w "\nHTTP:%{http_code}" -X POST http://localhost:38080/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"123456"}'
+```
+
+> **注意**：如果只改了 `common/` 模块，三个业务服务都必须重建（都依赖 common）。
+
+#### 场景二：完整重启（docker compose down → up）
+
+```bash
+# ⚠️ docker compose down 会删除网络 → 新网络子网可能变化
+#    Redis Cluster 持久化卷存有旧 IP → cluster 不可用
+#    因此 down/up 必须同时清除全部 Redis 数据卷！
+
+# 1. 停掉所有
+docker compose down
+
+# 2. 清除 Redis Cluster 数据卷（必须！）
+docker volume rm cloud-disk_redis_7000_data cloud-disk_redis_7001_data \
+                cloud-disk_redis_7002_data cloud-disk_redis_7003_data \
+                cloud-disk_redis_7004_data cloud-disk_redis_7005_data
+
+# 3. 如有代码变更，重新编译
+make package-fast
+docker compose build
+
+# 4. 启动
+docker compose up -d
+```
+
+#### 场景三：快速停启（推荐日常使用）
+
+```bash
+# stop/start 保留网络和卷，IP 不变，Redis Cluster 不受影响
+docker compose stop
+docker compose start
+```
+
+这是最安全的方式，**不会触发 Redis Cluster IP 失效**。
+
+#### 场景四：仅重启单个服务
+
+```bash
+# 无代码变更
+docker compose restart gateway
+
+# 有代码变更（--no-deps 不重启依赖服务）
+make package-fast -pl common,gateway     # 只编译 common + gateway
+docker compose build gateway
+docker compose up -d --no-deps gateway
+```
+
+### 故障速查
+
+| 现象 | 原因 | 解决 |
+|------|------|------|
+| 业务服务反复崩溃 (OOM Killed) | mem_limit 低于 JVM 实际占用（堆+堆外） | 调高对应服务 `mem_limit`，当前 16GB 机器配置已优化 |
+| `Not all slots covered` | 业务服务在 Redis Cluster 初始化完成前启动 | 确保 `redis-cluster-init` 条件满足后再启（已配置 depends_on） |
+| `UnknownHostException: nacos` | 容器未加入 Docker 网络 | `docker compose up -d --force-recreate <service>` |
+| Redis Cluster 节点连接失败 | `docker compose down` 后子网变化 | 删除所有 6 个 `redis_*_data` 卷后重新初始化 |
+| 端口 38080 被占用 | 残留 JMeter 进程 | `pkill -f ApacheJMeter.jar` |
+| `docker compose build` 失败 | Docker Hub 不可达 | 使用 `docker cp` 直接部署 JAR：`docker cp target/*.jar <container>:/app/app.jar && docker compose restart <service>` |
+| 登录返回 500 | 密码错误 | admin 密码是 `123456`（见 sql/init.sql），非 admin123 |
+| Gateway 无 /health 端点 | 未引入 Actuator 依赖 | 用 `POST /login` 验证可用性 |
+| `make` 报 error 127 | Makefile 中 `source` 是 bash 内建命令 | Makefile 已配置 `SHELL := /bin/bash` |
+| JMeter 报告生成: "Begin size 1 != fixed size 5" | JMeter < 5.5 + JDK 17+ 不兼容 (JMeter Bug #65838) | 升级 JMeter 到 5.6.3+ |
+| JMeter setUp-Login token 不生效 (全 401) | SetupThreadGroup 缺少 `<elementProp name="ThreadGroup.main_controller">`，JMeter 5.6.3 严格要求 | 在 setUp ThreadGroup 中添加 LoopController 子元素 |
+| JMeter duration 不生效 (测试无限运行) | `ThreadGroup.duration` 需要 `ThreadGroup.scheduler=true` 才会激活 | 在 ThreadGroup 中添加 `<boolProp name="ThreadGroup.scheduler">true</boolProp>` |
+| JMeter 进程测试完成后不退出 | HTTP 请求超时导致线程挂死 (server 被压垮时) | 添加 `-Jhttpsampler.connect_timeout=10000 -Jhttpsampler.response_timeout=60000` |
+| Gateway 被 JMeter spike 测试打挂 | AuthFilter 中 `redissonClient.getBucket().isExists()` 是**同步阻塞调用**，在 Netty event loop 线程上执行会耗尽所有 worker → 永久死锁 | 改用 `RedissonReactiveClient`（返回 `Mono<Boolean>`），确保 Redis 操作非阻塞 |
+| Gateway spike 测试恢复阶段全 408 | 2,000 线程的 HTTP 连接未释放，proxy 连接池耗尽 | 增加 `spring.cloud.gateway.httpclient.pool.max-connections` 至 4000，降低 `max-idle-time` 至 15s |
+| JMeter spike 测试后进程挂死 | `httpsampler.response_timeout` 仅在 JMX 中设置才生效，`-J` 命令行参数不传递到 sampler | 在所有 JMX 中添加 `<ConfigTestElement>` HTTP Request Defaults 并设置 `connect_timeout=10000` `response_timeout=60000` |
+
+## Architecture
+
+This is a **Spring Cloud Alibaba microservices** project providing an **S3-compatible object storage** API. Java 21, Spring Boot 3.3.7, Spring Cloud 2023.0.3.
+
+### Module topology
+
+```
+Client → Gateway (38080) → object-storage (38081)  [data plane: upload/download/multipart]
+                          → object-metadata (38082) [control plane: buckets/objects/recycle/sharing]
+                          Both register with Nacos (38848)
+```
+
+- **`common/`** — Shared DTOs (`Result<T>`), exception hierarchy (`BaseException` + S3ErrorCode enum), `StorageBackend` interface, `RedisKeyConstants`, `HotKeyUtil`.
+- **`gateway/`** — Spring Cloud Gateway + Sentinel rate limiting + JWT auth. `AuthFilter` is a `GlobalFilter` (order -100) that validates Bearer tokens, injects `X-User-Id` header, and checks a JWT blacklist in Redis. Excludes `/login`, `/register`, `/logout`, `/health`, `/actuator/*`, `/share/*`. Uses `RedissonReactiveClient` (NOT blocking `RedissonClient`) to avoid deadlocking Netty event loop. Configured with 16 Netty workers, TCP backlog 4096, elastic HTTP client pool (max 4000 connections, 15s idle timeout), 768M container / 384M JVM heap.
+- **`object-storage/`** — Data plane. Controllers: `ObjectController` (CRUD, copy) and `MultipartController` (init/upload part/complete/abort/list parts). Services delegate to `StorageBackendFactory` which resolves the correct `StorageBackend` per bucket. ListObjectsV2 is handled by `BucketController` in object-metadata.
+- **`object-metadata/`** — Control plane. Manages `BucketInfo`, `ObjectInfo`, `ShareLink`, `UserInfo` via MyBatis-Plus. Consumes RabbitMQ events from object-storage to maintain object indexes.
+- **`admin-ui/`** — React 19 + Vite + shadcn/ui admin frontend. Zustand for state management. i18n support (zh/en).
+
+### Key design patterns
+
+**StorageBackend interface** ([common/.../storage/StorageBackend.java](common/src/main/java/com/clouddisk/common/storage/StorageBackend.java)) — Pluggable backends: `MinioStorageBackend`, `LocalStorageBackend`, `OssStorageBackend`. Each bucket has a `storage_type` column (MINIO/LOCAL/OSS). `StorageBackendFactory.getBackend(bucketName)` resolves the type via Redis cache → MySQL fallback.
+
+**HotKeyUtil** ([common/.../util/HotKeyUtil.java](common/src/main/java/com/clouddisk/common/util/HotKeyUtil.java)) — Redis Cluster hot-key sharding: creates 3 hash-tag copies (`{shard:0}:...`, `{shard:1}:...`, `{shard:2}:...`) so reads randomly pick one replica and writes go to all 3. Used for instant-upload hash cache and bucket-storage-type cache.
+
+**Outbox pattern** — `ObjectServiceImpl` writes to `outbox_table` (PENDING) then sends via `ObjectEventProducer` to RabbitMQ. `OutboxRetryService` (XXL-Job `outboxRetryHandler`, every 30s) retries failed sends; `outboxDeadCleanupHandler` (every 1h) cleans up expired dead letters. `object-metadata` consumes these events via `ObjectCreatedConsumer` to maintain `object_info` indexes.
+
+**UUID v7** — Multipart upload IDs are time-ordered UUID v7, avoiding B+tree index page splits.
+
+**Soft delete** — Object states: `NORMAL → RECYCLED → DELETED` (30-day recycle bin). `RecycleServiceImpl.cleanExpiredObjects()` runs daily at 3am (XXL-Job `recycleCleanupHandler`), marks expired RECYCLED objects as DELETED, physically removes files from MinIO via RestTemplate call to object-storage, then deletes DB records.
+
+### Redis key schema
+
+All keys defined in [RedisKeyConstants](common/src/main/java/com/clouddisk/common/constant/RedisKeyConstants.java):
+- `upload:hash:{md5}:{size}` — Instant upload cache, HotKeyUtil sharded (365-day TTL)
+- `parts:{uploadId}` — Multipart upload part state, Redis Hash (24h TTL)
+- `bucket:storage:{bucketName}` — Bucket → storage type mapping, HotKeyUtil sharded (1h TTL)
+- `buckets:list:{userId}` — Bucket list cache (cleared on create/delete)
+- `object:info:{bucketName}:{objectKey}` — Object metadata cache (cleared on update)
+- `jwt:blacklist:{token}` — Revoked JWT tokens (TTL = remaining token lifetime)
+
+### Configuration
+
+- `.env` at repo root sets `JAVA_HOME` (never committed; `.env.example` is the template)
+- Each module has its own `application.yml` with `spring.profiles.active: ${ENV:dev}`
+- Service discovery via Nacos; all services read `NACOS_SERVER` env var (defaults to `localhost:38848`)
+- Sentinel rules loaded from Nacos config `sentinel-rules.json` with hardcoded fallback
+
+### Infrastructure (Docker Compose)
+
+All ports are offset +30000 from defaults. MySQL master/slave with replication init script. Redis 7 Cluster (6 nodes: 3 master + 3 replica). MinIO, RabbitMQ, Nacos, Sentinel Dashboard, XXL-Job Admin.
+
+Key resource allocations (from docker-compose.yml):
+- **gateway**: 768M container, JVM `-Xms256m -Xmx384m`, Netty workers=16, TCP backlog=4096
+- **object-storage**: 512M, JVM `-Xms128m -Xmx256m`
+- **object-metadata**: 512M, JVM `-Xms128m -Xmx256m`
+
+### Database
+
+- Main schema: `sql/init.sql` — `user_info`, `bucket_info`, `object_info`, `multipart_upload`, `outbox_table`, `share_link`
+- Sharding schema: `sql/init-shard.sql` — 在 master 上创建 `cloud_disk_0` + `cloud_disk_1` 分库，通过 MySQL replication 同步到 slave。ShardingSphere 5.5 运行时配置在 `application.yml` 中：object_info 按 `bucket_id % 2` 分片，每个分片独立读写分离（主库写 + 从库读 ROUND_ROBIN），其余表共用一组读写分离
+- MyBatis-Plus `@TableId(type = IdType.AUTO)` uses database auto-increment IDs
+- `MyMetaObjectHandler` auto-fills `createdAt`/`updatedAt` (DB: `created_at`/`updated_at`) via MyBatis-Plus

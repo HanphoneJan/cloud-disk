@@ -1,0 +1,104 @@
+{
+  "nav": {
+    "myFiles": "我的文件",
+    "shares": "分享管理",
+    "recycleBin": "回收站"
+  },
+  "button": {
+    "cancel": "取消",
+    "close": "关闭",
+    "create": "创建",
+    "delete": "删除",
+    "upload": "上传",
+    "download": "下载",
+    "retry": "重试",
+    "restore": "恢复",
+    "revoke": "撤销",
+    "unlock": "解锁",
+    "signIn": "登录",
+    "logout": "退出登录",
+    "search": "搜索",
+    "emptyAll": "全部清空",
+    "browseFiles": "浏览文件",
+    "newFolder": "新建文件夹",
+    "createBucket": "创建 Bucket"
+  },
+  "status": {
+    "active": "生效中",
+    "revoked": "已撤销",
+    "expired": "已过期",
+    "loading": "加载中...",
+    "creating": "创建中...",
+    "deleting": "删除中...",
+    "uploading": "上传中...",
+    "revoking": "撤销中...",
+    "emptying": "清空中...",
+    "signingIn": "登录中...",
+    "restoring": "恢复中...",
+    "downloading": "下载中..."
+  },
+  "error": {
+    "failedToLoad": "加载失败",
+    "networkError": "网络错误",
+    "uploadFailed": "上传失败",
+    "downloadFailed": "下载失败",
+    "loginFailed": "登录失败，请检查用户名和密码",
+    "incorrectPassword": "密码错误或分享链接无效",
+    "enterCredentials": "请输入用户名和密码",
+    "deleteFailed": "删除失败"
+  },
+  "empty": {
+    "noBuckets": "暂无 Bucket",
+    "noBucketsHint": "创建第一个 Bucket 开始上传文件",
+    "noFiles": "此 Bucket 为空",
+    "noFilesHint": "上传文件或创建文件夹即可开始",
+    "noShares": "暂无分享",
+    "noSharesHint": "在文件浏览中创建分享，即可将文件分享给他人",
+    "noRecycleItems": "回收站为空",
+    "noRecycleItemsHint": "删除的文件将显示在这里",
+    "noShareFiles": "此分享中没有文件"
+  },
+  "confirm": {
+    "areYouSure": "确定要执行此操作吗？",
+    "cannotUndo": "此操作不可撤销",
+    "deleteWarning": "确定要删除吗？此操作不可撤销。"
+  },
+  "table": {
+    "name": "名称",
+    "size": "大小",
+    "type": "类型",
+    "modified": "修改时间",
+    "actions": "操作",
+    "deletedAt": "删除时间",
+    "token": "Token",
+    "files": "文件",
+    "status": "状态",
+    "downloads": "下载次数",
+    "expires": "过期时间",
+    "created": "创建时间"
+  },
+  "storage": {
+    "label": "存储空间"
+  },
+  "contextMenu": {
+    "download": "下载",
+    "share": "分享",
+    "delete": "删除"
+  },
+  "language": {
+    "label": "EN"
+  },
+  "unit": {
+    "bytes": "B",
+    "kb": "KB",
+    "mb": "MB",
+    "gb": "GB",
+    "tb": "TB"
+  },
+  "time": {
+    "justNow": "刚刚",
+    "minutesAgo": "{{count}}分钟前",
+    "hoursAgo": "{{count}}小时前",
+    "daysAgo": "{{count}}天前"
+  }
+}

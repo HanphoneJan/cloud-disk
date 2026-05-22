@@ -1,0 +1,275 @@
+package com.clouddisk.storage.service.impl;
+
+import com.clouddisk.common.constant.RedisKeyConstants;
+import com.clouddisk.common.exception.BucketNotFoundException;
+import com.clouddisk.common.exception.ObjectNotFoundException;
+import com.clouddisk.common.storage.ObjectStat;
+import com.clouddisk.common.storage.StorageBackend;
+import com.clouddisk.common.util.HotKeyUtil;
+import com.clouddisk.storage.backend.StorageBackendFactory;
+import com.clouddisk.storage.dto.ObjectData;
+import com.clouddisk.storage.dto.PresignedUrlResponse;
+import com.clouddisk.storage.dto.UploadInitResponse;
+import com.clouddisk.storage.producer.ObjectEventProducer;
+import com.clouddisk.storage.service.ObjectService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RBucket;
+import org.redisson.api.RedissonClient;
+import org.springframework.stereotype.Service;
+
+import java.io.InputStream;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ObjectServiceImpl implements ObjectService {
+
+    private final StorageBackendFactory storageBackendFactory;
+    private final RedissonClient redissonClient;
+    private final ObjectEventProducer objectEventProducer;
+
+    @Override
+    public UploadInitResponse putObject(String bucketName, String objectKey,
+            String contentType, InputStream inputStream, long size,
+            String md5Hash, Long userId) {
+
+        // 秒传检查（使用热点 key 打散，随机读一个副本分散集群压力）
+        if (md5Hash != null && !md5Hash.isBlank()) {
+            String baseKey = RedisKeyConstants.KEY_UPLOAD_HASH + md5Hash + ":" + size;
+            String readKey = HotKeyUtil.hotKeyForRead(baseKey);
+            RBucket<String> bucket = redissonClient.getBucket(readKey);
+            String existingKey = bucket.get();
+            if (existingKey != null) {
+                try {
+                    StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+                    backend.statObject(bucketName, existingKey);
+                    log.info("秒传命中: md5={}, objectKey={}", md5Hash, existingKey);
+                    return UploadInitResponse.instant(existingKey, "");
+                } catch (Exception e) {
+                    bucket.delete();
+                    log.warn("秒传 Redis 命中但存储文件不存在，清除缓存: key={}", readKey);
+                }
+            }
+        }
+
+        // 正常上传
+        try {
+            ensureBucketExists(bucketName);
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            backend.putObject(bucketName, objectKey, contentType, inputStream, size);
+
+            // 获取 etag（重新 stat）
+            String etag;
+            try {
+                etag = backend.statObject(bucketName, objectKey).getEtag();
+            } catch (Exception e) {
+                etag = "";
+            }
+
+            if (md5Hash != null && !md5Hash.isBlank()) {
+                String baseKey = RedisKeyConstants.KEY_UPLOAD_HASH + md5Hash + ":" + size;
+                for (String key : HotKeyUtil.hotKeysForWrite(baseKey)) {
+                    redissonClient.<String>getBucket(key)
+                            .set(objectKey, RedisKeyConstants.UPLOAD_HASH_TTL_DAYS, TimeUnit.DAYS);
+                }
+            }
+
+            log.info("上传成功: bucket={}, objectKey={}, size={}, etag={}", bucketName, objectKey, size, etag);
+
+            // 发送对象创建事件（通过 outbox + RabbitMQ）—— 失败时补偿清理已上传对象
+            try {
+                objectEventProducer.sendObjectCreatedEvent(
+                        bucketName, objectKey, etag, size, md5Hash, contentType, userId);
+            } catch (Exception e) {
+                try {
+                    backend.removeObject(bucketName, objectKey);
+                    log.warn("事件发送失败，已回滚对象: bucket={}, objectKey={}", bucketName, objectKey);
+                } catch (Exception rollbackEx) {
+                    log.error("事件发送失败且回滚对象也失败: bucket={}, objectKey={}", bucketName, objectKey, rollbackEx);
+                }
+                throw e;
+            }
+
+            return UploadInitResponse.uploaded(objectKey, etag);
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (com.clouddisk.common.exception.BaseException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("上传失败: bucket={}, objectKey={}", bucketName, objectKey, e);
+            throw new com.clouddisk.common.exception.BaseException(
+                    com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR, "Upload failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public InputStream getObject(String bucketName, String objectKey) {
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            return backend.getObject(bucketName, objectKey);
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("获取对象失败: bucket={}, objectKey={}", bucketName, objectKey, e);
+            throw new ObjectNotFoundException(objectKey);
+        }
+    }
+
+    @Override
+    public ObjectData getObjectWithMeta(String bucketName, String objectKey) {
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            ObjectStat stat = backend.statObject(bucketName, objectKey);
+            InputStream is = backend.getObject(bucketName, objectKey);
+            return ObjectData.builder()
+                    .inputStream(is)
+                    .etag(stat.getEtag())
+                    .size(stat.getSize())
+                    .contentType(stat.getContentType())
+                    .build();
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("获取对象失败: bucket={}, objectKey={}", bucketName, objectKey, e);
+            throw new ObjectNotFoundException(objectKey);
+        }
+    }
+
+    @Override
+    public Map<String, String> headObject(String bucketName, String objectKey) {
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            ObjectStat stat = backend.statObject(bucketName, objectKey);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("ETag", stat.getEtag());
+            headers.put("Content-Length", String.valueOf(stat.getSize()));
+            headers.put("Content-Type", stat.getContentType());
+            ZonedDateTime lastModified = stat.getLastModified();
+            headers.put("Last-Modified", lastModified != null ? lastModified.format(DateTimeFormatter.RFC_1123_DATE_TIME) : "");
+            return headers;
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("获取对象元数据失败: bucket={}, objectKey={}", bucketName, objectKey, e);
+            throw new ObjectNotFoundException(objectKey);
+        }
+    }
+
+    @Override
+    public void deleteObject(String bucketName, String objectKey) {
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            backend.removeObject(bucketName, objectKey);
+            objectEventProducer.sendObjectDeletedEvent(bucketName, objectKey);
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("删除对象失败: bucket={}, objectKey={}", bucketName, objectKey, e);
+            throw new com.clouddisk.common.exception.BaseException(
+                    com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR, "DeleteObject failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public List<String> deleteObjects(String bucketName, List<String> keys) {
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            backend.removeObjects(bucketName, keys);
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("批量删除对象失败: bucket={}, keys={}", bucketName, keys, e);
+            throw new com.clouddisk.common.exception.BaseException(
+                    com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR, "DeleteObjects failed: " + e.getMessage());
+        }
+        for (String key : keys) {
+            objectEventProducer.sendObjectDeletedEvent(bucketName, key);
+        }
+        return keys;
+    }
+
+    @Override
+    public Map<String, String> copyObject(String srcBucket, String srcKey, String destBucket, String destKey) {
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(srcBucket);
+            ObjectStat result = backend.copyObject(srcBucket, srcKey, destBucket, destKey);
+
+            Map<String, String> map = new HashMap<>();
+            map.put("ETag", result.getEtag());
+            ZonedDateTime lastModified = result.getLastModified();
+            map.put("LastModified", lastModified != null ? lastModified.format(DateTimeFormatter.RFC_1123_DATE_TIME) : "");
+            log.info("对象已复制: {}/{} -> {}/{}", srcBucket, srcKey, destBucket, destKey);
+            return map;
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("对象复制失败: {}/{} -> {}/{}", srcBucket, srcKey, destBucket, destKey, e);
+            throw new com.clouddisk.common.exception.BaseException(
+                    com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR, "CopyObject failed: " + e.getMessage());
+        }
+    }
+
+    private void ensureBucketExists(String bucketName) {
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            if (!backend.bucketExists(bucketName)) {
+                try {
+                    backend.makeBucket(bucketName);
+                    log.info("自动创建 Bucket: {}", bucketName);
+                } catch (RuntimeException e) {
+                    // 并发场景：其他线程可能已创建，重新检查
+                    if (backend.bucketExists(bucketName)) {
+                        log.debug("Bucket 已由并发请求创建: {}", bucketName);
+                        return;
+                    }
+                    throw e;
+                }
+            }
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BucketNotFoundException(bucketName);
+        }
+    }
+
+    @Override
+    public PresignedUrlResponse generatePresignedUrl(String bucketName, String objectKey,
+            String method, int expirySeconds) {
+        // {*objectKey} 捕获前导 /，MinIO 中实际存储的 key 不含前导 /
+        String normalizedKey = objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            String url;
+            if ("PUT".equalsIgnoreCase(method)) {
+                url = backend.presignPutObject(bucketName, normalizedKey, expirySeconds);
+            } else {
+                url = backend.presignGetObject(bucketName, normalizedKey, expirySeconds);
+            }
+            log.info("预签名 URL 已生成: bucket={}, objectKey={}, method={}, expiry={}s",
+                    bucketName, normalizedKey, method.toUpperCase(), expirySeconds);
+            return PresignedUrlResponse.builder()
+                    .url(url)
+                    .expiresIn(expirySeconds)
+                    .method(method.toUpperCase())
+                    .bucket(bucketName)
+                    .objectKey(normalizedKey)
+                    .build();
+        } catch (UnsupportedOperationException e) {
+            throw e;
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("生成预签名 URL 失败: bucket={}, objectKey={}", bucketName, objectKey, e);
+            throw new com.clouddisk.common.exception.BaseException(
+                    com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR,
+                    "Failed to generate pre-signed URL: " + e.getMessage());
+        }
+    }
+}

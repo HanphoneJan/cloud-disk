@@ -1,0 +1,61 @@
+server:
+  port: 38082
+
+spring:
+  application:
+    name: object-metadata
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER:localhost:38848}
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:localhost:38858}
+        port: 38721
+      eager: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:35672}
+    username: ${RABBITMQ_USER:admin}
+    password: ${RABBITMQ_PASSWORD:admin123}
+  data:
+    redis:
+      cluster:
+        nodes: ${REDIS_CLUSTER_NODES:localhost:37000,localhost:37001,localhost:37002,localhost:37003,localhost:37004,localhost:37005}
+    redisson:
+      lettuce:
+        cluster:
+          refresh:
+            adaptive: true
+clouddisk:
+  redis:
+    cluster-nodes: ${REDIS_CLUSTER_NODES:localhost:37000,localhost:37001,localhost:37002,localhost:37003,localhost:37004,localhost:37005}
+
+jwt:
+  secret: ${JWT_SECRET:cloud-disk-jwt-secret-key-2026-must-be-256-bits!!}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+xxl:
+  job:
+    admin:
+      addresses: ${XXL_JOB_ADMIN:http://localhost:39080/xxl-job-admin}
+    accessToken: ${XXL_JOB_TOKEN:cloud-disk-token}
+    executor:
+      appname: ${XXL_JOB_APPNAME:object-metadata}
+      port: ${XXL_JOB_EXECUTOR_PORT:38092}
+      logpath: /app/logs/xxl-job
+      logretentiondays: 7
+
+logging:
+  level:
+    com.clouddisk: DEBUG

@@ -1,0 +1,71 @@
+# ============================================
+# Machine B: 业务服务 (host 网络模式)
+# 启动方式: docker compose -f docker-compose.b.yml up -d
+#
+# 前置条件: Machine A 基础设施已全部 healthy
+# ============================================
+
+services:
+  # ========== object-storage (数据面) ==========
+  object-storage:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        MODULE: object-storage
+        JVM_OPTS: "-Xms128m -Xmx256m"
+    container_name: cloud-disk-object-storage
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NACOS_SERVER: ${MACHINE_A_IP:?err}:${NACOS_PORT:-38848}
+      SENTINEL_DASHBOARD: ${MACHINE_A_IP:?err}:${SENTINEL_PORT:-38858}
+      MYSQL_HOST: ${MACHINE_A_IP:?err}
+      MYSQL_SLAVE_HOST: ${MACHINE_A_IP:?err}
+      MYSQL_PORT: ${MYSQL_PORT:-33306}
+      MYSQL_SLAVE_PORT: ${MYSQL_SLAVE_PORT:-33307}
+      MYSQL_USER: ${MYSQL_USER:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-root123}
+      RABBITMQ_HOST: ${MACHINE_A_IP:?err}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-35672}
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-admin123}
+      MINIO_ENDPOINT: http://${MACHINE_A_IP:?err}:${MINIO_PORT:-39000}
+      REDIS_CLUSTER_NODES: ${MACHINE_A_IP:?err}:${REDIS_7000_PORT:-37000},${MACHINE_A_IP:?err}:${REDIS_7001_PORT:-37001},${MACHINE_A_IP:?err}:${REDIS_7002_PORT:-37002},${MACHINE_A_IP:?err}:${REDIS_7003_PORT:-37003},${MACHINE_A_IP:?err}:${REDIS_7004_PORT:-37004},${MACHINE_A_IP:?err}:${REDIS_7005_PORT:-37005}
+      XXL_JOB_ADMIN: http://${MACHINE_A_IP:?err}:${XXL_JOB_PORT:-39080}/xxl-job-admin
+      XXL_JOB_TOKEN: ${XXL_JOB_TOKEN:-cloud-disk-token}
+      XXL_JOB_APPNAME: object-storage
+      XXL_JOB_EXECUTOR_PORT: 38091
+      JVM_OPTS: "-Xms128m -Xmx256m"
+
+  # ========== object-metadata (控制面) ==========
+  object-metadata:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        MODULE: object-metadata
+        JVM_OPTS: "-Xms128m -Xmx256m"
+    container_name: cloud-disk-object-metadata
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NACOS_SERVER: ${MACHINE_A_IP:?err}:${NACOS_PORT:-38848}
+      SENTINEL_DASHBOARD: ${MACHINE_A_IP:?err}:${SENTINEL_PORT:-38858}
+      MYSQL_HOST: ${MACHINE_A_IP:?err}
+      MYSQL_SLAVE_HOST: ${MACHINE_A_IP:?err}
+      MYSQL_PORT: ${MYSQL_PORT:-33306}
+      MYSQL_SLAVE_PORT: ${MYSQL_SLAVE_PORT:-33307}
+      MYSQL_USER: ${MYSQL_USER:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-root123}
+      RABBITMQ_HOST: ${MACHINE_A_IP:?err}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-35672}
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-admin123}
+      REDIS_CLUSTER_NODES: ${MACHINE_A_IP:?err}:${REDIS_7000_PORT:-37000},${MACHINE_A_IP:?err}:${REDIS_7001_PORT:-37001},${MACHINE_A_IP:?err}:${REDIS_7002_PORT:-37002},${MACHINE_A_IP:?err}:${REDIS_7003_PORT:-37003},${MACHINE_A_IP:?err}:${REDIS_7004_PORT:-37004},${MACHINE_A_IP:?err}:${REDIS_7005_PORT:-37005}
+      XXL_JOB_ADMIN: http://${MACHINE_A_IP:?err}:${XXL_JOB_PORT:-39080}/xxl-job-admin
+      XXL_JOB_TOKEN: ${XXL_JOB_TOKEN:-cloud-disk-token}
+      XXL_JOB_APPNAME: object-metadata
+      XXL_JOB_EXECUTOR_PORT: 38092
+      JWT_SECRET: ${JWT_SECRET:-cloud-disk-jwt-secret-key-2026-must-be-256-bits!!}
+      JVM_OPTS: "-Xms128m -Xmx256m"

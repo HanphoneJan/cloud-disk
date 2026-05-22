@@ -1,0 +1,355 @@
+# ============================================
+# Machine A: 基础设施 + Gateway
+# 启动方式: docker compose -f docker-compose.a.yml up -d
+# ============================================
+
+services:
+  # ========== MySQL 主库 (写入) ==========
+  mysql:
+    image: mysql:8.0.34
+    container_name: cloud-disk-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: cloud_disk
+      TZ: UTC
+    ports:
+      - "33306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ../sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ../sql/init-shard.sql:/docker-entrypoint-initdb.d/02-init-shard.sql
+      - ../scripts/my-master.cnf:/etc/mysql/conf.d/my-custom.cnf
+    networks:
+      - cloud-disk-net
+    mem_limit: 512M
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========== MySQL 从库 (只读) ==========
+  mysql-slave:
+    image: mysql:8.0.34
+    container_name: cloud-disk-mysql-slave
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      TZ: UTC
+    ports:
+      - "33307:3306"
+    volumes:
+      - mysql_slave_data:/var/lib/mysql
+      - ../scripts/my-slave.cnf:/etc/mysql/conf.d/my-custom.cnf
+    networks:
+      - cloud-disk-net
+    mem_limit: 512M
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========== 主从复制初始化 ==========
+  mysql-replication-init:
+    image: mysql:8.0.34
+    container_name: cloud-disk-mysql-repl-init
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mysql-slave:
+        condition: service_healthy
+    volumes:
+      - ../scripts/init-replication.sh:/init-replication.sh
+    entrypoint: ["/bin/bash", "/init-replication.sh"]
+    networks:
+      - cloud-disk-net
+    restart: "no"
+
+  # ========== Redis Cluster (6 节点: 3 主 + 3 从) ==========
+  redis-7000:
+    image: redis:7-alpine
+    container_name: cloud-disk-redis-7000
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf
+    ports:
+      - "37000:6379"
+    volumes:
+      - redis_7000_data:/data
+      - ../scripts/redis/redis-cluster.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - cloud-disk-net
+    mem_limit: 192M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-7001:
+    image: redis:7-alpine
+    container_name: cloud-disk-redis-7001
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf
+    ports:
+      - "37001:6379"
+    volumes:
+      - redis_7001_data:/data
+      - ../scripts/redis/redis-cluster.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - cloud-disk-net
+    mem_limit: 192M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-7002:
+    image: redis:7-alpine
+    container_name: cloud-disk-redis-7002
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf
+    ports:
+      - "37002:6379"
+    volumes:
+      - redis_7002_data:/data
+      - ../scripts/redis/redis-cluster.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - cloud-disk-net
+    mem_limit: 192M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-7003:
+    image: redis:7-alpine
+    container_name: cloud-disk-redis-7003
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf
+    ports:
+      - "37003:6379"
+    volumes:
+      - redis_7003_data:/data
+      - ../scripts/redis/redis-cluster.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - cloud-disk-net
+    mem_limit: 192M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-7004:
+    image: redis:7-alpine
+    container_name: cloud-disk-redis-7004
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf
+    ports:
+      - "37004:6379"
+    volumes:
+      - redis_7004_data:/data
+      - ../scripts/redis/redis-cluster.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - cloud-disk-net
+    mem_limit: 192M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-7005:
+    image: redis:7-alpine
+    container_name: cloud-disk-redis-7005
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf
+    ports:
+      - "37005:6379"
+    volumes:
+      - redis_7005_data:/data
+      - ../scripts/redis/redis-cluster.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - cloud-disk-net
+    mem_limit: 192M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========== Redis Cluster 初始化 ==========
+  redis-cluster-init:
+    image: redis:7-alpine
+    container_name: cloud-disk-redis-cluster-init
+    depends_on:
+      redis-7000:
+        condition: service_healthy
+      redis-7001:
+        condition: service_healthy
+      redis-7002:
+        condition: service_healthy
+      redis-7003:
+        condition: service_healthy
+      redis-7004:
+        condition: service_healthy
+      redis-7005:
+        condition: service_healthy
+    volumes:
+      - ../scripts/init-redis-cluster.sh:/init-redis-cluster.sh
+    entrypoint: ["/bin/sh", "/init-redis-cluster.sh"]
+    networks:
+      - cloud-disk-net
+    restart: "no"
+
+  # ========== RabbitMQ ==========
+  rabbitmq:
+    image: rabbitmq:3.13.7-management-alpine
+    container_name: cloud-disk-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin123
+    ports:
+      - "35672:5672"
+      - "45672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - cloud-disk-net
+    mem_limit: 320M
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========== MinIO ==========
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: cloud-disk-minio
+    restart: unless-stopped
+    command: server /data --console-address ":39001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "39000:9000"
+      - "39001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - cloud-disk-net
+    mem_limit: 320M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========== Nacos (注册中心 + 配置中心) ==========
+  nacos:
+    image: nacos/nacos-server:v2.4.3
+    container_name: cloud-disk-nacos
+    restart: unless-stopped
+    environment:
+      MODE: standalone
+      JVM_XMS: 128m
+      JVM_XMX: 192m
+      JVM_XMN: 64m
+    ports:
+      - "38848:8848"
+      - "39848:9848"
+    volumes:
+      - nacos_data:/home/nacos/data
+    networks:
+      - cloud-disk-net
+    mem_limit: 448M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8848/nacos/v1/console/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ========== Sentinel Dashboard ==========
+  sentinel:
+    image: bladex/sentinel-dashboard:1.8.7
+    container_name: cloud-disk-sentinel
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: "-Xms64m -Xmx128m"
+    ports:
+      - "38858:8858"
+    networks:
+      - cloud-disk-net
+    mem_limit: 256M
+
+  # ========== XXL-Job Admin ==========
+  xxl-job:
+    image: xuxueli/xxl-job-admin:2.4.2
+    container_name: cloud-disk-xxl-job
+    restart: unless-stopped
+    environment:
+      PARAMS:
+        "--spring.datasource.url=jdbc:mysql://mysql:3306/cloud_disk?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC
+        --spring.datasource.username=root
+        --spring.datasource.password=root123
+        --server.port=39080
+        --xxl.job.accessToken=cloud-disk-token"
+      JAVA_OPTS: "-Xms128m -Xmx192m"
+    ports:
+      - "39080:39080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - cloud-disk-net
+    mem_limit: 320M
+
+  # ========== Gateway (统一入口) ==========
+  gateway:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        MODULE: gateway
+        JVM_OPTS: "-Xms256m -Xmx384m -Dreactor.netty.ioWorkerCount=16 -Dreactor.netty.ioSelectCount=8"
+    container_name: cloud-disk-gateway
+    restart: unless-stopped
+    ports:
+      - "38080:38080"
+    depends_on:
+      nacos:
+        condition: service_healthy
+      redis-cluster-init:
+        condition: service_completed_successfully
+    environment:
+      NACOS_SERVER: nacos:8848
+      SENTINEL_DASHBOARD: sentinel:8858
+      REDIS_CLUSTER_NODES: redis-7000:6379,redis-7001:6379,redis-7002:6379,redis-7003:6379,redis-7004:6379,redis-7005:6379
+      JVM_OPTS: "-Xms256m -Xmx384m -Dreactor.netty.ioWorkerCount=16 -Dreactor.netty.ioSelectCount=8"
+    networks:
+      - cloud-disk-net
+    mem_limit: 768M
+
+volumes:
+  mysql_data:
+  mysql_slave_data:
+  redis_7000_data:
+  redis_7001_data:
+  redis_7002_data:
+  redis_7003_data:
+  redis_7004_data:
+  redis_7005_data:
+  rabbitmq_data:
+  minio_data:
+  nacos_data:
+
+networks:
+  cloud-disk-net:
+    driver: bridge

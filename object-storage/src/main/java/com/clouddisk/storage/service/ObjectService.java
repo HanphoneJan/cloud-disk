@@ -1,0 +1,37 @@
+package com.clouddisk.storage.service;
+
+import com.clouddisk.storage.dto.PresignedUrlResponse;
+import com.clouddisk.storage.dto.UploadInitResponse;
+
+import java.io.InputStream;
+import java.util.List;
+import java.util.Map;
+
+import com.clouddisk.storage.dto.ObjectData;
+
+public interface ObjectService {
+    UploadInitResponse putObject(String bucketName, String objectKey,
+            String contentType, InputStream inputStream, long size,
+            String md5Hash, Long userId);
+
+    InputStream getObject(String bucketName, String objectKey);
+
+    /**
+     * 获取对象数据 + 元数据（合并 getObject + headObject 为单次 statObject + getObject）
+     */
+    ObjectData getObjectWithMeta(String bucketName, String objectKey);
+
+    Map<String, String> headObject(String bucketName, String objectKey);
+
+    void deleteObject(String bucketName, String objectKey);
+
+    List<String> deleteObjects(String bucketName, List<String> keys);
+
+    Map<String, String> copyObject(String srcBucket, String srcKey, String destBucket, String destKey);
+
+    /**
+     * 生成预签名 URL
+     */
+    PresignedUrlResponse generatePresignedUrl(String bucketName, String objectKey,
+            String method, int expirySeconds);
+}

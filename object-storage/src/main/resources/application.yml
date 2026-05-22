@@ -1,0 +1,80 @@
+server:
+  port: 38081
+
+spring:
+  application:
+    name: object-storage
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+  servlet:
+    multipart:
+      max-file-size: 5GB
+      max-request-size: 5GB
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER:localhost:38848}
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:localhost:38858}
+        port: 38720
+      eager: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:35672}
+    username: ${RABBITMQ_USER:admin}
+    password: ${RABBITMQ_PASSWORD:admin123}
+  data:
+    redis:
+      cluster:
+        nodes: ${REDIS_CLUSTER_NODES:localhost:37000,localhost:37001,localhost:37002,localhost:37003,localhost:37004,localhost:37005}
+    redisson:
+      lettuce:
+        cluster:
+          refresh:
+            adaptive: true
+  threads:
+    virtual:
+      enabled: true
+clouddisk:
+  redis:
+    cluster-nodes: ${REDIS_CLUSTER_NODES:localhost:37000,localhost:37001,localhost:37002,localhost:37003,localhost:37004,localhost:37005}
+
+minio:
+  endpoint: ${MINIO_ENDPOINT:http://localhost:39000}
+  public-endpoint: ${MINIO_PUBLIC_ENDPOINT:http://localhost:39000}
+  access-key: minioadmin
+  secret-key: minioadmin
+
+storage:
+  local:
+    base-path: ${STORAGE_LOCAL_PATH:./data}
+  oss:
+    endpoint: ${OSS_ENDPOINT:oss-cn-hangzhou.aliyuncs.com}
+    access-key-id: ${OSS_ACCESS_KEY_ID:}
+    access-key-secret: ${OSS_ACCESS_KEY_SECRET:}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+xxl:
+  job:
+    admin:
+      addresses: ${XXL_JOB_ADMIN:http://localhost:39080/xxl-job-admin}
+    accessToken: ${XXL_JOB_TOKEN:cloud-disk-token}
+    executor:
+      appname: ${XXL_JOB_APPNAME:object-storage}
+      port: ${XXL_JOB_EXECUTOR_PORT:38091}
+      logpath: /app/logs/xxl-job
+      logretentiondays: 7
+
+logging:
+  level:
+    com.clouddisk: DEBUG
+    io.minio: WARN

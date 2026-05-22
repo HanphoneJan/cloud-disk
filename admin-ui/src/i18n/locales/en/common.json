@@ -1,0 +1,104 @@
+{
+  "nav": {
+    "myFiles": "My Files",
+    "shares": "Shares",
+    "recycleBin": "Recycle Bin"
+  },
+  "button": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "create": "Create",
+    "delete": "Delete",
+    "upload": "Upload",
+    "download": "Download",
+    "retry": "Retry",
+    "restore": "Restore",
+    "revoke": "Revoke",
+    "unlock": "Unlock",
+    "signIn": "Sign In",
+    "logout": "Logout",
+    "search": "Search",
+    "emptyAll": "Empty All",
+    "browseFiles": "Browse files",
+    "newFolder": "New Folder",
+    "createBucket": "Create Bucket"
+  },
+  "status": {
+    "active": "active",
+    "revoked": "revoked",
+    "expired": "expired",
+    "loading": "Loading...",
+    "creating": "Creating...",
+    "deleting": "Deleting...",
+    "uploading": "Uploading...",
+    "revoking": "Revoking...",
+    "emptying": "Emptying...",
+    "signingIn": "Signing in...",
+    "restoring": "Restoring...",
+    "downloading": "Downloading..."
+  },
+  "error": {
+    "failedToLoad": "Failed to load",
+    "networkError": "Network error",
+    "uploadFailed": "Upload failed",
+    "downloadFailed": "Download failed",
+    "loginFailed": "Login failed. Please check your credentials.",
+    "incorrectPassword": "Incorrect password or invalid share link",
+    "enterCredentials": "Please enter username and password",
+    "deleteFailed": "Failed to delete"
+  },
+  "empty": {
+    "noBuckets": "No buckets yet",
+    "noBucketsHint": "Create your first bucket to start uploading files",
+    "noFiles": "This bucket is empty",
+    "noFilesHint": "Upload files or create folders to get started",
+    "noShares": "No shares yet",
+    "noSharesHint": "Create a share from the file browser to share files with others",
+    "noRecycleItems": "Recycle bin is empty",
+    "noRecycleItemsHint": "Deleted files will appear here",
+    "noShareFiles": "No files in this share"
+  },
+  "confirm": {
+    "areYouSure": "Are you sure?",
+    "cannotUndo": "This cannot be undone",
+    "deleteWarning": "Are you sure you want to delete this? This cannot be undone."
+  },
+  "table": {
+    "name": "Name",
+    "size": "Size",
+    "type": "Type",
+    "modified": "Modified",
+    "actions": "Actions",
+    "deletedAt": "Deleted At",
+    "token": "Token",
+    "files": "Files",
+    "status": "Status",
+    "downloads": "Downloads",
+    "expires": "Expires",
+    "created": "Created"
+  },
+  "storage": {
+    "label": "Storage"
+  },
+  "contextMenu": {
+    "download": "Download",
+    "share": "Share",
+    "delete": "Delete"
+  },
+  "language": {
+    "label": "中"
+  },
+  "unit": {
+    "bytes": "B",
+    "kb": "KB",
+    "mb": "MB",
+    "gb": "GB",
+    "tb": "TB"
+  },
+  "time": {
+    "justNow": "just now",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "daysAgo": "{{count}}d ago"
+  }
+}

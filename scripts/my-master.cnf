@@ -1,0 +1,9 @@
+[mysqld]
+server-id = 1
+log-bin = mysql-bin
+binlog_format = ROW
+binlog-do-db = cloud_disk
+binlog-do-db = cloud_disk_0
+binlog-do-db = cloud_disk_1
+expire_logs_days = 7
+max_binlog_size = 100M

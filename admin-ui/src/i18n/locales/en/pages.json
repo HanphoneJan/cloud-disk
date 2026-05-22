@@ -1,0 +1,82 @@
+{
+  "login": {
+    "title": "Cloud Disk",
+    "subtitle": "Sign in to your account",
+    "username": "Username",
+    "usernamePlaceholder": "Enter your username",
+    "password": "Password",
+    "passwordPlaceholder": "Enter your password"
+  },
+  "myFiles": {
+    "title": "My Files"
+  },
+  "buckets": {
+    "title": "Buckets",
+    "createDialogTitle": "Create Bucket",
+    "createDialogDesc": "Enter a unique name for the new bucket.",
+    "createPlaceholder": "Bucket name (e.g., my-photos)",
+    "namingRule": "Only lowercase a-z, digits 0-9, dots . and hyphens -, 3-63 characters, must start and end with letter or number, Chinese not supported",
+    "deleteDialogTitle": "Delete Bucket",
+    "deleteDialogDesc": "Are you sure you want to delete",
+    "deleteDialogNote": "The bucket must be empty. This cannot be undone.",
+    "created": "Created",
+    "storageType": "Storage Type",
+    "storageLocal": "Local Storage",
+    "storageOss": "Aliyun OSS"
+  },
+  "fileBrowser": {
+    "selectBucket": "Select a Bucket",
+    "createFolderTitle": "Create Folder",
+    "createFolderDesc": "Enter a name for the new folder.",
+    "folderPlaceholder": "Folder name",
+    "deleteDialogTitle": "Delete",
+    "deleteDialogDesc": "Are you sure you want to delete",
+    "deleteDialogNote": "This action cannot be undone.",
+    "searchPlaceholder": "Search files...",
+    "bucketEmpty": "This bucket is empty",
+    "bucketEmptyHint": "Upload files or create folders to get started",
+    "bucketPrefix": "Created",
+    "folderLabel": "Folder"
+  },
+  "shares": {
+    "title": "Shares",
+    "searchPlaceholder": "Search shares...",
+    "revokeDialogTitle": "Revoke Share",
+    "revokeDialogDesc": "Are you sure you want to revoke this share? The share link will stop working immediately.",
+    "tokenLabel": "Token:",
+    "filesLabel": "Files:",
+    "fileCount": "{{count}} file(s)",
+    "moreFiles": "...and {{count}} more"
+  },
+  "recycleBin": {
+    "title": "Recycle Bin",
+    "permanentDeleteTitle": "Permanently Delete",
+    "permanentDeleteDesc": "This will permanently delete",
+    "permanentDeleteNote": "from the recycle bin. This action cannot be undone.",
+    "emptyTitle": "Empty Recycle Bin",
+    "emptyDesc": "Are you sure you want to permanently delete all",
+    "emptyNote": "item(s) in the recycle bin? This action cannot be undone."
+  },
+  "shareAccess": {
+    "title": "Shared Files",
+    "subtitle": "Someone has shared files with you via Cloud Disk",
+    "passwordProtected": "This share is password protected",
+    "passwordHint": "Enter the password to access the shared files",
+    "passwordPlaceholder": "Enter password",
+    "poweredBy": "Powered by Cloud Disk"
+  },
+  "createShare": {
+    "successTitle": "Share Link Created",
+    "createTitle": "Create Share Link",
+    "successDesc": "Copy the link below to share with others.",
+    "createDescFile": "file(s) from",
+    "passwordProtection": "Password protection",
+    "passwordPlaceholder": "Enter password",
+    "expireMinutes": "Expires in (minutes)",
+    "limitDownloads": "Limit downloads",
+    "maxDownloadsPlaceholder": "Max downloads",
+    "filesLabel": "Files:",
+    "copySuccess": "Copied",
+    "copyFailed": "Copy failed"
+  }
+}
