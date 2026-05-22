@@ -75,6 +75,9 @@ cd cloud-disk
 # 配置 JAVA_HOME（写入 .env 文件，Makefile 自动加载）
 echo "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64" > .env
 
+# 自动检测本机 IP 并写入 .env（MinIO 预签名 URL 需要外部可达地址）
+make config
+
 # 全量编译，跳过测试以加速
 make package-fast
 ```

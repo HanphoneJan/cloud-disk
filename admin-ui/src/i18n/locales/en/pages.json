@@ -69,7 +69,7 @@
     "successTitle": "Share Link Created",
     "createTitle": "Create Share Link",
     "successDesc": "Copy the link below to share with others.",
-    "createDescFile": "file(s) from",
+    "createDescFile": "{{count}} file(s) from",
     "passwordProtection": "Password protection",
     "passwordPlaceholder": "Enter password",
     "expireMinutes": "Expires in (minutes)",

@@ -69,7 +69,7 @@
     "successTitle": "分享链接已创建",
     "createTitle": "创建分享链接",
     "successDesc": "复制下方链接分享给他人。",
-    "createDescFile": "个文件来自",
+    "createDescFile": "{{count}} 个文件来自",
     "passwordProtection": "密码保护",
     "passwordPlaceholder": "请输入密码",
     "expireMinutes": "过期时间（分钟）",

@@ -360,7 +360,7 @@ services:
       NACOS_SERVER: nacos:8848
       SENTINEL_DASHBOARD: sentinel:8858
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_PUBLIC_ENDPOINT: http://host.docker.internal:39000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://host.docker.internal:39000}
       STORAGE_LOCAL_PATH: /data/local-storage
       MYSQL_HOST: mysql
       MYSQL_SLAVE_HOST: mysql-slave

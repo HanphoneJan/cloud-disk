@@ -260,6 +260,9 @@ com.clouddisk.metadata
 在项目根目录下，使用 Docker Compose 启动所有基础设施服务：
 
 ```bash
+# 首次使用：自动检测本机 IP 并写入 .env（MinIO 预签名 URL 需要外部可达地址）
+make config
+
 # 初次启动全部服务（含基础设施和业务服务）
 docker compose up -d
 

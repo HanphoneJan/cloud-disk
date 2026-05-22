@@ -67,7 +67,6 @@ export default function CreateShareDialog({
   }
 
   const fileCount = objectKeys.length
-  const createDesc = t('pages:createShare.createDescFile')
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -79,7 +78,7 @@ export default function CreateShareDialog({
           <DialogDescription>
             {shareToken
               ? t('pages:createShare.successDesc')
-              : `${createDesc.replace('file(s)', String(fileCount))} ${bucketName}`}
+              : `${t('pages:createShare.createDescFile', { count: fileCount })} ${bucketName}`}
           </DialogDescription>
         </DialogHeader>
 

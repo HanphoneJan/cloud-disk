@@ -5,6 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Run
 
 ```bash
+# 首次配置：自动检测本机 IP 写入 .env（MinIO 预签名 URL 使用）
+make config
+
 # 编译（Makefile 自动加载 .env 中的 JAVA_HOME，均先 clean 再编译）
 make package        # mvn clean package（含测试）
 make package-fast   # mvn clean package -DskipTests（跳过测试）
