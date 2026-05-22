@@ -1,22 +1,16 @@
 package com.clouddisk.storage.config;
 
 import io.minio.MinioClient;
+import okhttp3.ConnectionPool;
+import okhttp3.OkHttpClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
-/**
- * MinIO 客户端配置。
- * <p>
- * 创建两个 MinioClient：
- * <ul>
- *   <li>{@code minioClient} — 日常 CRUD 操作（内部端点，如 {@code minio:9000}）</li>
- *   <li>{@code presignMinioClient} — 预签名 URL 生成（公开端点，如 {@code host.docker.internal:39000}），
- *       确保签名中的 Host 与客户端访问的 Host 一致</li>
- * </ul>
- */
+import java.util.concurrent.TimeUnit;
+
 @Configuration
 public class MinioConfig {
 
@@ -54,9 +48,16 @@ public class MinioConfig {
             port = Integer.parseInt(host.substring(colonIdx + 1));
             host = host.substring(0, colonIdx);
         }
+        OkHttpClient httpClient = new OkHttpClient.Builder()
+                .connectionPool(new ConnectionPool(5, 5, TimeUnit.MINUTES))
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .build();
         return MinioClient.builder()
                 .endpoint(host, port, secure)
                 .credentials(accessKey, secretKey)
+                .httpClient(httpClient)
                 .build();
     }
 }

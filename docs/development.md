@@ -264,7 +264,7 @@ com.clouddisk.metadata
 docker compose up -d
 
 # 或仅启动基础设施（业务服务由 IDE 启动时使用）
-docker compose up -d mysql mysql-slave redis-7000 redis-7001 redis-7002 \
+docker compose up -d mysql mysql-slave mysql-replication-init redis-7000 redis-7001 redis-7002 \
   redis-7003 redis-7004 redis-7005 redis-cluster-init rabbitmq minio nacos sentinel
 
 # 查看各服务是否正常启动
@@ -285,7 +285,7 @@ docker compose ps
 | Sentinel | 8858 | 38858 | `http://localhost:38858` (sentinel / sentinel) |
 | XXL-Job | 9080 | 39080 | `http://localhost:39080/xxl-job-admin` (admin / 123456) |
 
-> **第一次启动前**：确保执行过一次 `mvn package -DskipTests`，否则 `object-storage` 等业务服务的 Docker 构建可能因缺少 jar 包而失败。
+> **第一次启动前**：确保执行过一次 `mvn clean package -DskipTests`，否则 `object-storage` 等业务服务的 Docker 构建可能因缺少 jar 包而失败。
 
 ### 3.2 初始化数据库
 
@@ -335,7 +335,7 @@ mvn spring-boot:run -pl object-metadata
 - `StorageApplication` — 端口 38081
 - `MetadataApplication` — 端口 38082
 
-> **启动顺序**：Nacos 必须先于所有业务服务启动，否则服务无法注册。object-storage 和 object-metadata 无先后依赖，可以并行启动。
+> **启动顺序**：MySQL 主从复制、Nacos、Redis Cluster 必须先于业务服务启动。object-storage 和 object-metadata 无先后依赖，可以并行启动。`mysql-replication-init` 是 `restart: "no"` 的一次性容器，只在首次 `docker compose up -d` 时自动运行。
 
 ### 3.5 打包
 
@@ -810,7 +810,7 @@ environment:
 docker compose up -d
 
 # 或仅启动基础设施（业务服务由 IDE 以 Debug 模式启动）
-docker compose up -d mysql mysql-slave redis-7000 redis-7001 redis-7002 \
+docker compose up -d mysql mysql-slave mysql-replication-init redis-7000 redis-7001 redis-7002 \
   redis-7003 redis-7004 redis-7005 redis-cluster-init rabbitmq minio nacos sentinel
 ```
 
@@ -982,11 +982,11 @@ curl "http://localhost:38080/my-bucket?list-type=2&max-keys=5" \
 - **Testcontainers** — 集成测试（启动 MinIO、MySQL、Redis 容器）
 
 ```bash
-# 运行全部测试
-mvn test
+# 运行全部测试（clean 确保不遗漏变更）
+mvn clean test
 
 # 运行单个模块测试
-mvn test -pl object-storage
+mvn clean test -pl object-storage
 ```
 
 ---
@@ -1049,10 +1049,10 @@ docker compose up -d --no-deps gateway
 ### C. Maven 常用命令速查
 
 ```bash
-mvn compile              # 编译
-mvn test                 # 运行测试
-mvn package -DskipTests  # 打包（跳过测试）
-mvn clean                # 清理 target
+mvn clean compile              # 清理并编译
+mvn clean test                 # 清理并运行测试
+mvn clean package -DskipTests  # 清理并打包（跳过测试）
+mvn clean                      # 仅清理 target
 mvn spring-boot:run      # 运行 Spring Boot 应用
 
 # 操作指定模块

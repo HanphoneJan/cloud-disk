@@ -5,10 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Run
 
 ```bash
-# 编译（Makefile 自动加载 .env 中的 JAVA_HOME）
-make package        # mvn package（含测试）
-make package-fast   # mvn package -DskipTests（跳过测试）
-make test           # mvn test
+# 编译（Makefile 自动加载 .env 中的 JAVA_HOME，均先 clean 再编译）
+make package        # mvn clean package（含测试）
+make package-fast   # mvn clean package -DskipTests（跳过测试）
+make test           # mvn clean test
 make clean          # mvn clean
 
 # 初次启动全部服务
@@ -33,15 +33,17 @@ curl -s -w "\nHTTP:%{http_code}" -X POST http://localhost:38080/login \
 `depends_on` 条件确保以下启动顺序（配置在 docker-compose.yml 中）：
 
 ```
-MySQL (healthy) ──→ MySQL 主从复制 init
-                ──→ XXL-Job Admin
-Nacos (healthy) ─────────────→ gateway
+MySQL (healthy) ──→ MySQL 主从复制 init (exit 0) ──→ gateway
+                ──→ XXL-Job Admin                      → object-storage
+Nacos (healthy) ──────────────────────────────────→ gateway
 Redis 6节点 (healthy) ──→ Redis Cluster init (exit 0) ──→ gateway
                                                          → object-storage
                                                          → object-metadata
 ```
 
-业务服务在 **Nacos healthy 且 Redis Cluster init 成功退出** 之后才会启动。
+业务服务在 **Nacos healthy + Redis Cluster init 成功 + MySQL 主从复制 init 成功** 之后才会启动。
+
+> **ShardingSphere 读写分离依赖主从复制**：gateway、object-storage、object-metadata 都配置了读写分离（写 master + 读 slave round-robin）。如果复制未初始化或已断开，**写入会成功但读取返回旧数据或空结果**（现象：创建/登录成功但 list/head 返回 404 或空数据）。
 
 ### 重启操作（按场景选择）
 
@@ -135,6 +137,40 @@ docker compose up -d --no-deps gateway
 | Gateway 被 JMeter spike 测试打挂 | AuthFilter 中 `redissonClient.getBucket().isExists()` 是**同步阻塞调用**，在 Netty event loop 线程上执行会耗尽所有 worker → 永久死锁 | 改用 `RedissonReactiveClient`（返回 `Mono<Boolean>`），确保 Redis 操作非阻塞 |
 | Gateway spike 测试恢复阶段全 408 | 2,000 线程的 HTTP 连接未释放，proxy 连接池耗尽 | 增加 `spring.cloud.gateway.httpclient.pool.max-connections` 至 4000，降低 `max-idle-time` 至 15s |
 | JMeter spike 测试后进程挂死 | `httpsampler.response_timeout` 仅在 JMX 中设置才生效，`-J` 命令行参数不传递到 sampler | 在所有 JMX 中添加 `<ConfigTestElement>` HTTP Request Defaults 并设置 `connect_timeout=10000` `response_timeout=60000` |
+| 写操作成功但读返回 404/空数据 | MySQL 主从复制未初始化或已断开，ShardingSphere 读写分离将读路由到 slave 但 slave 无数据 | 见下方「MySQL 主从复制诊断与修复」 |
+| `mysql-replication-init` 容器不存在 | 该容器为 `restart: "no"` 一次性容器，运行完毕即被清理；若从未运行或启动时被跳过 | `docker compose run --rm mysql-replication-init` 手动执行 |
+| 复制初始化失败: `Authentication requires secure connection` | MySQL 8.0 默认 `caching_sha2_password` 要求 SSL，复制通道未配置 SSL | `scripts/init-replication.sh` 已修复为 `WITH mysql_native_password`；手动修复见下方 |
+| 上传对象返回 500 `MinIO putObject failed: unexpected EOF` | MinIO Java SDK 8.5.15 的 PartReader 间歇性读取 InputStream 失败，可能与对象存储服务的 JDBC 连接池状态或 MinIO SDK 内部连接复用有关 | 重启 MinIO + object-storage：`docker compose restart minio object-storage`；若持续发生，检查 MinIO 容器磁盘空间和 object-storage JDBC 数据源连接 |
+
+### MySQL 主从复制诊断
+
+ShardingSphere 读写分离：写 master + 读 slave round_robin。若复制失效，写成功但读返回空/404。
+
+```bash
+# 检查复制状态
+docker exec cloud-disk-mysql-slave mysql -uroot -proot123 \
+  -e "SHOW REPLICA STATUS\G" 2>&1 | grep -E "Running|Error"
+# 期望: Replica_IO_Running: Yes, Replica_SQL_Running: Yes
+
+# 若 SHOW REPLICA STATUS 返回空 → 复制从未配置
+docker compose run --rm mysql-replication-init
+
+# 若 IO 线程报 Authentication requires secure connection
+docker exec cloud-disk-mysql mysql -uroot -proot123 -e "
+  DROP USER IF EXISTS 'repl'@'%';
+  CREATE USER 'repl'@'%' IDENTIFIED WITH mysql_native_password BY 'repl123';
+  GRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'repl'@'%';
+  FLUSH PRIVILEGES;
+"
+docker exec cloud-disk-mysql-slave mysql -uroot -proot123 -e "STOP REPLICA; START REPLICA;"
+
+# 若 slave 数据落后（IO/SQL 都 Yes 但数据量不同）→ 全量同步
+docker exec cloud-disk-mysql mysqldump -uroot -proot123 \
+  --databases cloud_disk cloud_disk_0 cloud_disk_1 \
+  --master-data=2 --single-transaction --no-create-info --replace 2>/dev/null | \
+  docker exec -i cloud-disk-mysql-slave mysql -uroot -proot123
+docker exec cloud-disk-mysql-slave mysql -uroot -proot123 -e "STOP REPLICA; START REPLICA;"
+```
 
 ## Architecture
 

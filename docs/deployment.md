@@ -94,7 +94,7 @@ docker compose up -d
 ```
 
 > 首次启动需要拉取镜像（MySQL、Redis、MinIO 等），耗时取决于网络状况。
-> 服务启动顺序已通过 `depends_on` + `healthcheck` 自动编排：MySQL → Nacos → Redis Cluster init → 业务服务。
+> 服务启动顺序已通过 `depends_on` + `healthcheck` 自动编排：MySQL → MySQL replication init + Nacos → Redis Cluster init → 业务服务。
 
 ### 2.4 等待服务就绪
 
@@ -412,7 +412,7 @@ curl -s -w "\nHTTP:%{http_code}" -X POST http://localhost:38080/login \
 | MinIO    | `curl -f http://localhost:9000/minio/health/live` | 10s | 5s   | 5    |
 | Nacos    | `curl -f http://localhost:8848/nacos/v1/console/health/readiness` | 10s | 5s | 5 |
 
-`depends_on` 条件确保启动顺序：MySQL healthy → Nacos healthy + Redis Cluster init 完成 → 业务服务启动。
+`depends_on` 条件确保启动顺序：MySQL healthy → MySQL replication init 完成 + Nacos healthy + Redis Cluster init 完成 → 业务服务启动。
 
 ### 5.3 排查启动失败
 
@@ -1435,6 +1435,49 @@ docker cp sql/init.sql cloud-disk-mysql:/tmp/init.sql
 
 # 进入容器执行
 docker exec -it cloud-disk-mysql mysql -u root -proot123 cloud_disk < /tmp/init.sql
+```
+
+### 8.4.1 MySQL 主从复制失效
+
+**现象**：登录返回 200、创建 bucket 返回 201，但 list/head bucket 返回 404 或空列表。直接查 master 的 `bucket_info` 有数据、slave 无数据。
+
+**原因**：ShardingSphere 读写分离（写 master + 读 slave round_robin），复制未运行导致读操作从空 slave 返回空结果。
+
+**诊断**：
+```bash
+# 检查复制状态（期望 IO/SQL 都为 Yes）
+docker exec cloud-disk-mysql-slave mysql -uroot -proot123 \
+  -e "SHOW REPLICA STATUS\G" 2>&1 | grep -E "Running|Error"
+
+# 比较 master/slave 数据量
+docker exec cloud-disk-mysql mysql -uroot -proot123 \
+  -e "SELECT COUNT(*) FROM cloud_disk.bucket_info"
+docker exec cloud-disk-mysql-slave mysql -uroot -proot123 \
+  -e "SELECT COUNT(*) FROM cloud_disk.bucket_info"
+```
+
+**修复**：
+```bash
+# 复制从未配置（SHOW REPLICA STATUS 返回空）
+docker compose run --rm mysql-replication-init
+
+# IO 线程报 Authentication requires secure connection
+docker exec cloud-disk-mysql mysql -uroot -proot123 -e "
+  DROP USER IF EXISTS 'repl'@'%';
+  CREATE USER 'repl'@'%' IDENTIFIED WITH mysql_native_password BY 'repl123';
+  GRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'repl'@'%';
+  FLUSH PRIVILEGES;
+"
+docker exec cloud-disk-mysql-slave mysql -uroot -proot123 \
+  -e "STOP REPLICA; START REPLICA;"
+
+# slave 数据落后（IO/SQL 都 Yes 但行数不一致）→ 全量同步
+docker exec cloud-disk-mysql mysqldump -uroot -proot123 \
+  --databases cloud_disk cloud_disk_0 cloud_disk_1 \
+  --master-data=2 --single-transaction --no-create-info --replace 2>/dev/null | \
+  docker exec -i cloud-disk-mysql-slave mysql -uroot -proot123
+docker exec cloud-disk-mysql-slave mysql -uroot -proot123 \
+  -e "STOP REPLICA; START REPLICA;"
 ```
 
 ### 8.5 Nacos 注册失败

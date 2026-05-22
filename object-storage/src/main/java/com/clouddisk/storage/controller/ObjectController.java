@@ -37,10 +37,9 @@ public class ObjectController {
             @RequestHeader(value = "x-cloud-disk-md5", required = false) String md5Hash,
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             HttpServletRequest request) throws java.io.IOException {
-        long size = request.getContentLengthLong();
-        InputStream inputStream = request.getInputStream();
         UploadInitResponse result = objectService.putObject(
-                bucket, objectKey, contentType, inputStream, size, md5Hash, userId);
+                bucket, objectKey, contentType, request.getInputStream(),
+                request.getContentLengthLong(), md5Hash, userId);
         if (result.isInstant()) {
             return ResponseEntity.ok(Result.success(result));
         }

@@ -324,6 +324,8 @@ services:
         condition: service_healthy
       redis-cluster-init:
         condition: service_completed_successfully
+      mysql-replication-init:
+        condition: service_completed_successfully
     environment:
       NACOS_SERVER: nacos:8848
       SENTINEL_DASHBOARD: sentinel:8858
@@ -351,6 +353,8 @@ services:
       nacos:
         condition: service_healthy
       redis-cluster-init:
+        condition: service_completed_successfully
+      mysql-replication-init:
         condition: service_completed_successfully
     environment:
       NACOS_SERVER: nacos:8848
@@ -394,6 +398,8 @@ services:
       nacos:
         condition: service_healthy
       redis-cluster-init:
+        condition: service_completed_successfully
+      mysql-replication-init:
         condition: service_completed_successfully
     environment:
       NACOS_SERVER: nacos:8848
