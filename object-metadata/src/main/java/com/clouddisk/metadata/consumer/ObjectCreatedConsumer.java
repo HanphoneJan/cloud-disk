@@ -1,6 +1,7 @@
 package com.clouddisk.metadata.consumer;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.clouddisk.common.constant.RedisKeyConstants;
 import com.clouddisk.metadata.entity.BucketInfo;
 import com.clouddisk.metadata.entity.ObjectInfo;
@@ -62,12 +63,14 @@ public class ObjectCreatedConsumer {
 
         if (existing != null) {
             sizeDelta = sizeDelta - (existing.getSize() != null ? existing.getSize() : 0L);
-            existing.setEtag(etag);
-            existing.setSize(size);
-            existing.setContentType(contentType);
-            existing.setMd5Hash(md5Hash);
-            existing.setUploadUserId(userId != null ? userId : 0L);
-            objectInfoMapper.updateById(existing);
+            objectInfoMapper.update(null,
+                    new LambdaUpdateWrapper<ObjectInfo>()
+                            .eq(ObjectInfo::getId, existing.getId())
+                            .set(ObjectInfo::getEtag, etag)
+                            .set(ObjectInfo::getSize, size)
+                            .set(ObjectInfo::getContentType, contentType)
+                            .set(ObjectInfo::getMd5Hash, md5Hash)
+                            .set(ObjectInfo::getUploadUserId, userId != null ? userId : 0L));
         } else {
             ObjectInfo info = new ObjectInfo();
             info.setBucketId(bucket.getId());

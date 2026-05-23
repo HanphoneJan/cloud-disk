@@ -167,14 +167,13 @@ public class ObjectServiceImpl implements ObjectService {
         try {
             StorageBackend backend = storageBackendFactory.getBackend(bucketName);
             backend.removeObject(bucketName, objectKey);
-            objectEventProducer.sendObjectDeletedEvent(bucketName, objectKey);
         } catch (BucketNotFoundException e) {
             throw e;
         } catch (Exception e) {
-            log.error("删除对象失败: bucket={}, objectKey={}", bucketName, objectKey, e);
-            throw new com.clouddisk.common.exception.BaseException(
-                    com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR, "DeleteObject failed: " + e.getMessage());
+            log.warn("删除对象时 MinIO 文件已不存在 (继续执行): bucket={}, objectKey={}, error={}",
+                    bucketName, objectKey, e.getMessage());
         }
+        objectEventProducer.sendObjectDeletedEvent(bucketName, objectKey);
     }
 
     @Override

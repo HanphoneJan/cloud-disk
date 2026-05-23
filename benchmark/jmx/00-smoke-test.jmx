@@ -935,17 +935,17 @@
         </hashTree>
 
         <!-- ===== Recycle Bin ===== -->
-        <!-- TC-24: Soft Delete (object → recycle bin) -->
+        <!-- TC-24: Soft Delete (smoke-obj.bin → recycle bin) -->
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-24-SoftDelete" enabled="true">
           <boolProp name="TransactionController.includeTimers">false</boolProp>
           <boolProp name="TransactionController.parent">true</boolProp>
         </TransactionController>
         <hashTree>
-          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /{bucket}/smoke-dup.bin" enabled="true">
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /{bucket}/smoke-obj.bin" enabled="true">
             <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
             <stringProp name="HTTPSampler.port">${PORT}</stringProp>
             <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
-            <stringProp name="HTTPSampler.path">/${BUCKET}/smoke-dup.bin</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/smoke-obj.bin</stringProp>
             <stringProp name="HTTPSampler.method">DELETE</stringProp>
             <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           </HTTPSamplerProxy>
@@ -957,6 +957,14 @@
             </ResponseAssertion>
           </hashTree>
         </hashTree>
+
+        <!-- Wait 1s for RabbitMQ ObjectDeletedConsumer to process the event -->
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait 1000ms for RabbitMQ" enabled="true">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">1000</stringProp>
+        </TestAction>
+        <hashTree/>
 
         <!-- TC-25: List Recycle Bin -->
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-25-ListRecycle" enabled="true">
@@ -985,6 +993,14 @@
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
               <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
             </JSONPostProcessor>
+            <hashTree/>
+            <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract bucketId for restore" enabled="true">
+              <stringProp name="JSONPostProcessor.referenceNames">BUCKET_ID</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data[0].bucketId</stringProp>
+              <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
+              <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
+            </JSONPostProcessor>
+            <hashTree/>
           </hashTree>
         </hashTree>
 
@@ -998,7 +1014,7 @@
             <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
             <stringProp name="HTTPSampler.port">${PORT}</stringProp>
             <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
-            <stringProp name="HTTPSampler.path">/admin/recycle/${RECYCLE_ID}/restore</stringProp>
+            <stringProp name="HTTPSampler.path">/admin/recycle/${RECYCLE_ID}/restore?bucketId=${BUCKET_ID}</stringProp>
             <stringProp name="HTTPSampler.method">POST</stringProp>
             <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           </HTTPSamplerProxy>
@@ -1011,17 +1027,17 @@
           </hashTree>
         </hashTree>
 
-        <!-- TC-27: Soft Delete Again (restored object back to recycle) -->
+        <!-- TC-27: Soft Delete Again (smoke-obj.bin was restored in TC-26, re-delete for PermanentDelete) -->
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-27-SoftDeleteAgain" enabled="true">
           <boolProp name="TransactionController.includeTimers">false</boolProp>
           <boolProp name="TransactionController.parent">true</boolProp>
         </TransactionController>
         <hashTree>
-          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /{bucket}/smoke-dup.bin (again)" enabled="true">
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /{bucket}/smoke-obj.bin (again)" enabled="true">
             <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
             <stringProp name="HTTPSampler.port">${PORT}</stringProp>
             <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
-            <stringProp name="HTTPSampler.path">/${BUCKET}/smoke-dup.bin</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/smoke-obj.bin</stringProp>
             <stringProp name="HTTPSampler.method">DELETE</stringProp>
             <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           </HTTPSamplerProxy>
@@ -1033,6 +1049,14 @@
             </ResponseAssertion>
           </hashTree>
         </hashTree>
+
+        <!-- Wait 1s for RabbitMQ ObjectDeletedConsumer to process the event -->
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait 1000ms for RabbitMQ" enabled="true">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">1000</stringProp>
+        </TestAction>
+        <hashTree/>
 
         <!-- TC-28: List Recycle Again (get new id after re-delete) -->
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-28-ListRecycleAgain" enabled="true">
@@ -1061,11 +1085,18 @@
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
               <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
             </JSONPostProcessor>
+            <hashTree/>
+            <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract bucketId2 for permanent delete" enabled="true">
+              <stringProp name="JSONPostProcessor.referenceNames">BUCKET_ID_2</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data[0].bucketId</stringProp>
+              <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
+              <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
+            </JSONPostProcessor>
+            <hashTree/>
           </hashTree>
         </hashTree>
 
         <!-- TC-29: Permanent Delete from Recycle Bin -->
-        <!-- NOTE: Accepts 200 or 500 — 500 is a known ShardingSphere bug (can not update sharding value) -->
 
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-29-PermanentDelete" enabled="true">
           <boolProp name="TransactionController.includeTimers">false</boolProp>
@@ -1076,13 +1107,13 @@
             <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
             <stringProp name="HTTPSampler.port">${PORT}</stringProp>
             <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
-            <stringProp name="HTTPSampler.path">/admin/recycle/${RECYCLE_ID_2}</stringProp>
+            <stringProp name="HTTPSampler.path">/admin/recycle/${RECYCLE_ID_2}?bucketId=${BUCKET_ID_2}</stringProp>
             <stringProp name="HTTPSampler.method">DELETE</stringProp>
             <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           </HTTPSamplerProxy>
           <hashTree>
-            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 500 (known ShardingSphere bug)" enabled="true">
-              <collectionProp name="Asserion.test_strings"><stringProp name="0">500</stringProp></collectionProp>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">200</stringProp></collectionProp>
               <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
               <intProp name="Assertion.test_type">8</intProp>
             </ResponseAssertion>
@@ -1182,8 +1213,107 @@
           </hashTree>
         </hashTree>
 
+        <!-- TC-32c1: Delete smoke-dup.bin (instant upload file, never deleted) -->
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-32c1-DeleteDupObject" enabled="true">
+          <boolProp name="TransactionController.includeTimers">false</boolProp>
+          <boolProp name="TransactionController.parent">true</boolProp>
+        </TransactionController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /{bucket}/smoke-dup.bin" enabled="true">
+            <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${PORT}</stringProp>
+            <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/smoke-dup.bin</stringProp>
+            <stringProp name="HTTPSampler.method">DELETE</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">200</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+              <intProp name="Assertion.test_type">8</intProp>
+            </ResponseAssertion>
+          </hashTree>
+        </hashTree>
+
+        <!-- TC-32c2: Delete batch-del-1.bin (batch-deleted too early, OBJECT_CREATED processed after DELETE) -->
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-32c2-DeleteBatchDel1" enabled="true">
+          <boolProp name="TransactionController.includeTimers">false</boolProp>
+          <boolProp name="TransactionController.parent">true</boolProp>
+        </TransactionController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /{bucket}/batch-del-1.bin" enabled="true">
+            <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${PORT}</stringProp>
+            <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/batch-del-1.bin</stringProp>
+            <stringProp name="HTTPSampler.method">DELETE</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">200</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+              <intProp name="Assertion.test_type">8</intProp>
+            </ResponseAssertion>
+          </hashTree>
+        </hashTree>
+
+        <!-- TC-32c3: Delete batch-del-2.bin -->
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-32c3-DeleteBatchDel2" enabled="true">
+          <boolProp name="TransactionController.includeTimers">false</boolProp>
+          <boolProp name="TransactionController.parent">true</boolProp>
+        </TransactionController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /{bucket}/batch-del-2.bin" enabled="true">
+            <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${PORT}</stringProp>
+            <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/batch-del-2.bin</stringProp>
+            <stringProp name="HTTPSampler.method">DELETE</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">200</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+              <intProp name="Assertion.test_type">8</intProp>
+            </ResponseAssertion>
+          </hashTree>
+        </hashTree>
+
+        <!-- Wait 2s for RabbitMQ ObjectDeletedConsumer to process the cleanup delete events -->
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait 2000ms for RabbitMQ cleanup" enabled="true">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">2000</stringProp>
+        </TestAction>
+        <hashTree/>
+
+        <!-- TC-32c: Empty Recycle Bin (final cleanup before bucket delete) -->
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-32c-EmptyRecycleFinal" enabled="true">
+          <boolProp name="TransactionController.includeTimers">false</boolProp>
+          <boolProp name="TransactionController.parent">true</boolProp>
+        </TransactionController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="DELETE /admin/recycle" enabled="true">
+            <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${PORT}</stringProp>
+            <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
+            <stringProp name="HTTPSampler.path">/admin/recycle</stringProp>
+            <stringProp name="HTTPSampler.method">DELETE</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">200</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+              <intProp name="Assertion.test_type">8</intProp>
+            </ResponseAssertion>
+          </hashTree>
+        </hashTree>
+
         <!-- TC-33: Delete Bucket -->
-        <!-- NOTE: 409 accepted — ShardingSphere permanent-delete bug may leave recycled objects -->
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-33-DeleteBucket" enabled="true">
           <boolProp name="TransactionController.includeTimers">false</boolProp>
           <boolProp name="TransactionController.parent">true</boolProp>
@@ -1198,9 +1328,9 @@
             <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           </HTTPSamplerProxy>
           <hashTree>
-            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200 or 409" enabled="true">
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200" enabled="true">
               <collectionProp name="Asserion.test_strings">
-                <stringProp name="0">409</stringProp>
+                <stringProp name="0">200</stringProp>
               </collectionProp>
               <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
               <intProp name="Assertion.test_type">8</intProp>

@@ -85,9 +85,9 @@ class RecycleControllerTest {
         @Test
         @DisplayName("正常恢复返回成功")
         void shouldRestoreSuccessfully() throws Exception {
-            doNothing().when(recycleService).restoreObject(1L);
+            doNothing().when(recycleService).restoreObject(eq(1L), anyLong());
 
-            mockMvc.perform(post("/admin/recycle/{objectId}/restore", 1)
+            mockMvc.perform(post("/admin/recycle/{objectId}/restore?bucketId=1", 1)
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200));
@@ -103,9 +103,9 @@ class RecycleControllerTest {
         @Test
         @DisplayName("永久删除返回成功")
         void shouldPermanentDeleteSuccessfully() throws Exception {
-            doNothing().when(recycleService).permanentDelete(eq(1L), any());
+            doNothing().when(recycleService).permanentDelete(eq(1L), anyLong(), any());
 
-            mockMvc.perform(delete("/admin/recycle/{objectId}", 1)
+            mockMvc.perform(delete("/admin/recycle/{objectId}?bucketId=1", 1)
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200));
@@ -114,9 +114,9 @@ class RecycleControllerTest {
         @Test
         @DisplayName("携带 X-User-Id 删除")
         void shouldDeleteWithUserId() throws Exception {
-            doNothing().when(recycleService).permanentDelete(eq(2L), eq(100L));
+            doNothing().when(recycleService).permanentDelete(eq(2L), anyLong(), eq(100L));
 
-            mockMvc.perform(delete("/admin/recycle/{objectId}", 2)
+            mockMvc.perform(delete("/admin/recycle/{objectId}?bucketId=1", 2)
                             .accept(MediaType.APPLICATION_JSON)
                             .header("X-User-Id", "100"))
                     .andExpect(status().isOk())

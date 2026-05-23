@@ -28,6 +28,7 @@ public class RecycleController {
         List<Map<String, Object>> result = list.stream().map(obj -> {
             Map<String, Object> m = new HashMap<>();
             m.put("id", obj.getId());
+            m.put("bucketId", obj.getBucketId());
             m.put("objectKey", obj.getObjectKey());
             m.put("size", obj.getSize());
             m.put("updatedAt", obj.getUpdatedAt() != null ? obj.getUpdatedAt().toString() : null);
@@ -41,8 +42,10 @@ public class RecycleController {
      * POST /admin/recycle/{objectId}/restore
      */
     @PostMapping("/admin/recycle/{objectId}/restore")
-    public Result<Void> restore(@PathVariable Long objectId) {
-        recycleService.restoreObject(objectId);
+    public Result<Void> restore(
+            @PathVariable Long objectId,
+            @RequestParam Long bucketId) {
+        recycleService.restoreObject(objectId, bucketId);
         return Result.success();
     }
 
@@ -53,8 +56,9 @@ public class RecycleController {
     @DeleteMapping("/admin/recycle/{objectId}")
     public Result<Void> permanentDelete(
             @PathVariable Long objectId,
+            @RequestParam Long bucketId,
             @RequestHeader(value = "X-User-Id", required = false) Long userId) {
-        recycleService.permanentDelete(objectId, userId);
+        recycleService.permanentDelete(objectId, bucketId, userId);
         return Result.success();
     }
 
