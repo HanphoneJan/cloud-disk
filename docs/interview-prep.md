@@ -251,13 +251,13 @@ curl -X POST http://localhost:38080/login \
   -d '{"username":"admin","password":"123456"}'
 # → 返回 JWT token
 
-# 3. 创建 Bucket + 上传文件 + 下载
+# 3. 创建 Bucket + 上传文件 + 下载（默认 302 跳转预签名 URL）
 TOKEN="<from-login>"
 curl -X PUT http://localhost:38080/demo-bucket -H "Authorization: Bearer $TOKEN"
 curl -X PUT http://localhost:38080/demo-bucket/hello.txt \
   -H "Authorization: Bearer $TOKEN" -d "Hello World!"
-curl -X GET http://localhost:38080/demo-bucket/hello.txt \
-  -H "Authorization: Bearer $TOKEN"
+curl -L -X GET http://localhost:38080/demo-bucket/hello.txt \
+  -H "Authorization: Bearer $TOKEN" -o hello.txt
 
 # 4. 展示 Nacos Dashboard（服务注册列表）
 # → http://localhost:38848/nacos

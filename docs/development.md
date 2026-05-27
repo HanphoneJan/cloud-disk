@@ -881,8 +881,13 @@ curl -v -X PUT http://localhost:38080/my-bucket/hello2.txt \
   -H "Content-Length: 12" \
   -d "Hello World!"
 
-# 下载对象
-curl -v -X GET http://localhost:38080/my-bucket/hello.txt \
+# 下载对象（默认 302 跳转至预签名 URL）
+curl -v -L -X GET http://localhost:38080/my-bucket/hello.txt \
+  -H "Authorization: Bearer $TOKEN" \
+  -o downloaded.txt
+
+# 强制代理模式（数据流经 Gateway，响应 200 + 流式 body）
+curl -v -X GET "http://localhost:38080/my-bucket/hello.txt?proxy=true" \
   -H "Authorization: Bearer $TOKEN" \
   -o downloaded.txt
 

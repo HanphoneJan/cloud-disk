@@ -13,7 +13,7 @@
 | **大文件分片上传**         | `04-upload-multipart.jmx`      | S3 Multipart + UUIDv7，10 片并发上传                |
 | **稳定性**                 | `07-soak-endurance.jmx`        | 30 分钟持续负载，无内存泄漏、GC 不恶化              |
 | **限流保护**               | `08-spike-test.jmx`            | Sentinel 熔断限流，尖峰后自动恢复                   |
-| **API 完整性**             | `00-smoke-test.jmx`            | 10 个核心 API 端到端流程验证                        |
+| **API 完整性**             | `00-smoke-test.jmx`            | 33 个 API 端点端到端流程验证（含 302 跳转 + 代理回退） |
 | **延迟基线**               | `01-baseline-latency.jmx`      | 1→5→20→50 并发阶梯，建立 P50/P95/P99 曲线        |
 
 ## 目录结构

@@ -625,26 +625,43 @@ curl -X PUT http://localhost:38080/my-bucket/large-file.bin \
 GET /{bucket}/{*objectKey}
 ```
 
-**请求示例：**
+**默认行为 — 302 跳转至预签名 URL：**
+
+Gateway 默认返回 `302 Found`，`Location` 头指向 MinIO 预签名下载 URL。客户端跟随重定向后直连存储后端下载，**不经过 Gateway 转发**，显著减轻 Gateway 带宽压力。
 
 ```bash
-# 直接输出到终端
-curl http://localhost:38080/my-bucket/hello.txt \
-  -H "Authorization: Bearer <token>"
+# 跟随 302 重定向下载（-L 参数）
+curl -L http://localhost:38080/my-bucket/hello.txt \
+  -H "Authorization: Bearer <token>" \
+  -o hello.txt
 
-# 保存到文件
-curl http://localhost:38080/my-bucket/hello.txt \
+# 仅获取 302 响应（查看 Location 头）
+curl -I http://localhost:38080/my-bucket/hello.txt \
+  -H "Authorization: Bearer <token>"
+# HTTP/1.1 302 Found
+# Location: http://localhost:39000/my-bucket/hello.txt?X-Amz-Algorithm=...
+```
+
+**代理模式 — 数据流经 Gateway：**
+
+对于不支持预签名的存储后端（如 Local），系统自动回退到代理模式。也可显式通过 `?proxy=true` 强制代理：
+
+```bash
+# 强制代理模式（数据流经 Gateway，响应 200 + 流式 body）
+curl http://localhost:38080/my-bucket/hello.txt?proxy=true \
   -H "Authorization: Bearer <token>" \
   -o hello.txt
 ```
 
-**响应头：**
+**响应头（代理模式）：**
 
 ```
 Content-Type: text/plain
 ETag: "d41d8cd98f00b204e9800998ecf8427e"
 Content-Length: 12
 ```
+
+> **设计说明**：302 跳转由 `ObjectController.getObject()` 实现，先调用 `StorageBackend.presignGetObject()` 生成预签名 URL；若后端不支持（抛出 `UnsupportedOperationException`），自动捕获并回退到 `getObjectWithMeta()` 代理下载。`?proxy=true` 参数映射到 `getObjectProxy()` 方法，始终走代理。
 
 #### 6.2.3 获取对象元数据 (HeadObject)
 
@@ -1544,7 +1561,7 @@ spring:
 | HEAD Bucket               | Y    | 检测 Bucket 是否存在     |
 | GET Bucket (ListObjectsV2)| Y    | 列举对象，XML 格式       |
 | PUT Object                | Y    | 上传对象，支持秒传       |
-| GET Object                | Y    | 下载对象，流式传输       |
+| GET Object                | Y    | 默认 302 跳转预签名 URL；不支持时回退代理 |
 | HEAD Object               | Y    | 获取对象元数据           |
 | DELETE Object             | Y    | 软删除（移入回收站）     |
 | DELETE Multiple Objects   | Y    | 批量删除（XML 格式请求体）|

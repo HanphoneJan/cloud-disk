@@ -58,6 +58,8 @@ public class AuthFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        String method = exchange.getRequest().getMethod().name();
+        log.info("[GATEWAY-REQ] {} {}", method, path);
 
         if (EXCLUDE_PATHS_EXACT.contains(path)) {
             return chain.filter(exchange);

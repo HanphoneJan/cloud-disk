@@ -157,8 +157,12 @@ curl -X PUT http://localhost:38080/my-bucket/large-file.bin \
   -T large-file.bin
 # 秒传命中时返回: { "data": { "instant": true } }
 
-# 下载对象
-curl -X GET http://localhost:38080/my-bucket/hello.txt \
+# 下载对象（默认 302 跳转至预签名 URL，-L 跟随重定向）
+curl -L -X GET http://localhost:38080/my-bucket/hello.txt \
+  -H "Authorization: Bearer $TOKEN" -o hello.txt
+
+# 强制代理模式（数据流经 Gateway）
+curl -X GET "http://localhost:38080/my-bucket/hello.txt?proxy=true" \
   -H "Authorization: Bearer $TOKEN" -o hello.txt
 
 # 列举对象 (S3 ListObjectsV2)

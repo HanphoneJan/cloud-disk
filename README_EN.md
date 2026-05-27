@@ -158,8 +158,12 @@ curl -X PUT http://localhost:38080/my-bucket/large-file.bin \
   -T large-file.bin
 # Response: { "data": { "instant": true } } if file already exists
 
-# Download
-curl -X GET http://localhost:38080/my-bucket/hello.txt \
+# Download (default: 302 redirect to pre-signed URL; use -L to follow)
+curl -L -X GET http://localhost:38080/my-bucket/hello.txt \
+  -H "Authorization: Bearer $TOKEN" -o hello.txt
+
+# Force proxy mode (data flows through Gateway)
+curl -X GET "http://localhost:38080/my-bucket/hello.txt?proxy=true" \
   -H "Authorization: Bearer $TOKEN" -o hello.txt
 
 # List objects (S3 ListObjectsV2)

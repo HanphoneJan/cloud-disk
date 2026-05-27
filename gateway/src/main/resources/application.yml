@@ -80,8 +80,10 @@ spring:
             - StripPrefix=0
 
         # 分享链接 → object-metadata
+        # order: -1 确保在 object-storage-write (/{bucket}/{*objectKey}) 之前匹配
         - id: share-apis
           uri: lb://object-metadata
+          order: -1
           predicates:
             - Path=/share/**
           filters:

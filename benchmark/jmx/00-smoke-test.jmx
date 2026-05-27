@@ -3,12 +3,12 @@
   <hashTree>
     <!-- ============================================================
          00-smoke-test.jmx — 冒烟测试 / Sanity Check
-         目的: 验证所有 30 个 API 端点正常工作，建立单用户基线延迟
-         覆盖: Auth(3) + Bucket(5) + Object(5+1) + Multipart(5) + Share(5) + Recycle(4) + Admin(1) = 30
+         目的: 验证所有 33 个 API 端点正常工作，建立单用户基线延迟
+         覆盖: Auth(3) + Bucket(5) + Object(7) + Multipart(5) + Share(5) + Recycle(5) + Admin(1) = 33
          运行: jmeter -n -t jmx/00-smoke-test.jmx -q config/test.properties -l reports/00-smoke.jtl -e -o reports/00-smoke-dashboard
          ============================================================ -->
     <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="00-Smoke-Test" enabled="true">
-      <stringProp name="TestPlan.comments">验证全部30个API端点可用性，建立基线延迟数据</stringProp>
+      <stringProp name="TestPlan.comments">验证全部33个API端点可用性，建立基线延迟数据</stringProp>
       <boolProp name="TestPlan.functional_mode">false</boolProp>
       <boolProp name="TestPlan.tearDown_on_shutdown">true</boolProp>
       <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
@@ -55,6 +55,7 @@
         <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
         <stringProp name="HTTPSampler.connect_timeout">10000</stringProp>
         <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
+        <boolProp name="HTTPSampler.use_keepalive">false</boolProp>
       </ConfigTestElement>
       <hashTree/>
 
@@ -331,6 +332,7 @@
         </hashTree>
 
         <!-- TC-07: Get Object (Download) -->
+        <!-- 默认走 302 跳转至预签名 URL，验证 Gateway 返回正确的重定向 -->
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-07-GetObject" enabled="true">
           <boolProp name="TransactionController.includeTimers">false</boolProp>
           <boolProp name="TransactionController.parent">true</boolProp>
@@ -345,11 +347,55 @@
             <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           </HTTPSamplerProxy>
           <hashTree>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 302" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">302</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+              <intProp name="Assertion.test_type">8</intProp>
+            </ResponseAssertion>
+            <hashTree/>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Has Location header" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">Location:</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_headers</stringProp>
+              <intProp name="Assertion.test_type">2</intProp>
+            </ResponseAssertion>
+            <hashTree/>
+          </hashTree>
+        </hashTree>
+
+        <!-- TC-07b: Get Object via Proxy (?proxy=true) -->
+        <!-- 验证代理模式回退链路可用，不支持预签名的后端依赖此路径 -->
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-07b-GetObjectProxy" enabled="true">
+          <boolProp name="TransactionController.includeTimers">false</boolProp>
+          <boolProp name="TransactionController.parent">true</boolProp>
+        </TransactionController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET /{bucket}/smoke-obj.bin?proxy=true" enabled="true">
+            <stringProp name="HTTPSampler.domain">${HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${PORT}</stringProp>
+            <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/smoke-obj.bin?proxy=true</stringProp>
+            <stringProp name="HTTPSampler.method">GET</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          </HTTPSamplerProxy>
+          <hashTree>
             <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response 200" enabled="true">
               <collectionProp name="Asserion.test_strings"><stringProp name="0">200</stringProp></collectionProp>
               <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
               <intProp name="Assertion.test_type">8</intProp>
             </ResponseAssertion>
+            <hashTree/>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Has Content-Type header" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">Content-Type:</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_headers</stringProp>
+              <intProp name="Assertion.test_type">2</intProp>
+            </ResponseAssertion>
+            <hashTree/>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Has Content-Length header" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">Content-Length:</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_headers</stringProp>
+              <intProp name="Assertion.test_type">2</intProp>
+            </ResponseAssertion>
+            <hashTree/>
           </hashTree>
         </hashTree>
 
@@ -825,6 +871,14 @@
           </hashTree>
         </hashTree>
 
+        <!-- 等待 MySQL 主从复制同步（TC-19 写 master，TC-20 读 slave） -->
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait for replication" enabled="true">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">500</stringProp>
+        </TestAction>
+        <hashTree/>
+
         <!-- TC-20: Verify Share -->
         <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="TC-20-VerifyShare" enabled="true">
           <boolProp name="TransactionController.includeTimers">false</boolProp>
@@ -837,7 +891,7 @@
             <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
             <stringProp name="HTTPSampler.path">/share/${SHARE_TOKEN}/verify</stringProp>
             <stringProp name="HTTPSampler.method">POST</stringProp>
-            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.use_keepalive">false</boolProp>
             <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
             <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
               <collectionProp name="Arguments.arguments">
@@ -1340,15 +1394,15 @@
 
         <!-- Summary Report Listener -->
         <ResultCollector guiclass="SummaryReport" testclass="ResultCollector" testname="Summary Report" enabled="true">
-          <boolProp name="ResultCollector.error_logging">false</boolProp>
+          <boolProp name="ResultCollector.error_logging">true</boolProp>
           <objProp><name>saveConfig</name><value class="SampleSaveConfiguration">
             <time>true</time><latency>true</latency><timestamp>true</timestamp>
             <success>true</success><label>true</label><code>true</code>
             <message>true</message><threadName>true</threadName><dataType>true</dataType>
             <encoding>false</encoding><assertions>true</assertions><subresults>true</subresults>
-            <responseData>false</responseData><samplerData>false</samplerData><xml>false</xml>
-            <fieldNames>true</fieldNames><responseHeaders>false</responseHeaders>
-            <requestHeaders>false</requestHeaders><responseDataOnError>false</responseDataOnError>
+            <responseData>true</responseData><samplerData>true</samplerData><xml>false</xml>
+            <fieldNames>true</fieldNames><responseHeaders>true</responseHeaders>
+            <requestHeaders>true</requestHeaders><responseDataOnError>true</responseDataOnError>
             <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
             <assertionsResultsToSave>0</assertionsResultsToSave><bytes>true</bytes>
             <sentBytes>true</sentBytes><url>true</url><threadCounts>true</threadCounts>
