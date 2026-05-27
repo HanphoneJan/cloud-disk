@@ -74,6 +74,7 @@
 | `gateway` | API 网关 | Spring Cloud Gateway + JWT + Sentinel + RedissonReactiveClient |
 | `object-storage` | 数据面 | StorageBackend (MinIO/Local/OSS) + Redis + RabbitMQ Outbox |
 | `object-metadata` | 控制面 | MySQL + MyBatis-Plus + Redis Cache + RabbitMQ Consumer |
+| `admin-ui` | 管理后台 | React 19 + Vite + shadcn/ui + i18n |
 | `common` | 公共库 | DTO、S3ErrorCode 异常枚举、StorageBackend 接口、HotKeyUtil |
 
 ---

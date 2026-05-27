@@ -515,18 +515,31 @@ curl http://localhost:38080/ \
   -H "X-User-Id: 1"
 ```
 
+**查询参数：**
+
+| 参数       | 必填 | 默认值 | 说明         |
+|------------|------|--------|--------------|
+| `pageNum`  | 否   | `1`    | 页码         |
+| `pageSize` | 否   | `20`   | 每页条数     |
+
 **响应：**
 
 ```json
 {
   "code": 200,
   "message": "OK",
-  "data": [
-    {
-      "Name": "my-bucket",
-      "CreationDate": "2025-05-13T12:00:00"
-    }
-  ]
+  "data": {
+    "list": [
+      {
+        "Name": "my-bucket",
+        "CreationDate": "2025-05-13T12:00:00"
+      }
+    ],
+    "total": 1,
+    "pageNum": 1,
+    "pageSize": 20,
+    "totalPages": 1
+  }
 }
 ```
 
@@ -1130,6 +1143,73 @@ curl -X POST http://localhost:38080/share/a1b2c3d4-e5f6-7890-abcd-ef1234567890/v
 }
 ```
 
+#### 6.7.3 我的分享列表
+
+```
+GET /admin/shares?pageNum={pageNum}&pageSize={pageSize}
+```
+
+| 参数       | 必填 | 默认值 | 说明     |
+|------------|------|--------|----------|
+| `pageNum`  | 否   | `1`    | 页码     |
+| `pageSize` | 否   | `20`   | 每页条数 |
+
+**请求示例：**
+
+```bash
+curl http://localhost:38080/admin/shares \
+  -H "Authorization: Bearer <token>"
+```
+
+**响应：**
+
+```json
+{
+  "code": 200,
+  "message": "OK",
+  "data": {
+    "list": [
+      {
+        "id": 1,
+        "token": "a1b2c3d4",
+        "objectKeys": ["report.pdf"],
+        "status": "ACTIVE",
+        "expireAt": "2025-05-14T12:00:00",
+        "currentDownloads": 3,
+        "maxDownloads": 50,
+        "createdAt": "2025-05-13T12:00:00"
+      }
+    ],
+    "total": 1,
+    "pageNum": 1,
+    "pageSize": 20,
+    "totalPages": 1
+  }
+}
+```
+
+#### 6.7.4 撤销分享
+
+```
+POST /admin/share/{id}/revoke
+```
+
+**请求示例：**
+
+```bash
+curl -X POST http://localhost:38080/admin/share/1/revoke \
+  -H "Authorization: Bearer <token>"
+```
+
+**响应：** `200 OK`
+
+```json
+{
+  "code": 200,
+  "message": "OK"
+}
+```
+
 ---
 
 ### 6.8 回收站管理
@@ -1137,12 +1217,14 @@ curl -X POST http://localhost:38080/share/a1b2c3d4-e5f6-7890-abcd-ef1234567890/v
 #### 6.8.1 回收站列表
 
 ```
-GET /admin/recycle?bucketId={bucketId}
+GET /admin/recycle?bucketId={bucketId}&pageNum={pageNum}&pageSize={pageSize}
 ```
 
-| 参数       | 必填 | 说明                         |
-|------------|------|------------------------------|
-| `bucketId` | 否   | 按 Bucket 过滤（留空查询所有） |
+| 参数       | 必填 | 默认值 | 说明                         |
+|------------|------|--------|------------------------------|
+| `bucketId` | 否   | —      | 按 Bucket 过滤（留空查询所有） |
+| `pageNum`  | 否   | `1`    | 页码                         |
+| `pageSize` | 否   | `20`   | 每页条数                     |
 
 **请求示例：**
 
@@ -1158,14 +1240,20 @@ curl http://localhost:38080/admin/recycle \
 {
   "code": 200,
   "message": "OK",
-  "data": [
-    {
-      "id": 42,
-      "objectKey": "deleted-file.txt",
-      "size": 1024000,
-      "updatedAt": "2025-05-13T12:30:00"
-    }
-  ]
+  "data": {
+    "list": [
+      {
+        "id": 42,
+        "objectKey": "deleted-file.txt",
+        "size": 1024000,
+        "updatedAt": "2025-05-13T12:30:00"
+      }
+    ],
+    "total": 1,
+    "pageNum": 1,
+    "pageSize": 20,
+    "totalPages": 1
+  }
 }
 ```
 

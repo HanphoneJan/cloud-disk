@@ -311,6 +311,7 @@ Client                    Gateway              object-storage                  R
 | id                | BIGINT (AUTO)                       | 主键                    |
 | token             | VARCHAR(32)                         | 短码，全局唯一            |
 | bucket_id         | BIGINT                              | 所属 Bucket             |
+| user_id           | BIGINT                              | 分享创建者 ID             |
 | object_keys       | JSON                                | 分享的对象键列表          |
 | password          | VARCHAR(255) (NULLABLE)             | bcrypt 加密密码，空 = 公开 |
 | expire_at         | DATETIME                            | 过期时间                 |
@@ -319,7 +320,7 @@ Client                    Gateway              object-storage                  R
 | status            | ENUM('ACTIVE','EXPIRED','REVOKED') | 链接状态                 |
 | created_at        | DATETIME                            | 创建时间                 |
 
-索引：`idx_token(token)`, `idx_status(status)`
+索引：`idx_token(token)`, `idx_status(status)`, `idx_user_id(user_id)`
 
 ---
 

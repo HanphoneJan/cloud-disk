@@ -979,9 +979,9 @@ curl "http://localhost:38080/my-bucket?list-type=2&max-keys=5" \
 | object-storage | `ObjectControllerTest` | 9 (put/get/delete) |
 | object-storage | `MultipartControllerTest` | 11 (init/upload/complete/abort/list) |
 | object-metadata | `AuthControllerTest` | 9 (login/me/logout) |
-| object-metadata | `BucketControllerTest` | 8 (create/list/delete) |
-| object-metadata | `ShareControllerTest` | 分享链接相关 |
-| object-metadata | `RecycleControllerTest` | 回收站相关 |
+| object-metadata | `BucketControllerTest` | 8 (create/list/delete/listObjectsJson) |
+| object-metadata | `ShareControllerTest` | 7 (create/list/revoke/getFiles) |
+| object-metadata | `RecycleControllerTest` | 7 (list/restore/permanentDelete/empty) |
 
 测试使用 MockMvc standalone setup，mock Service 层依赖，不启动完整 Spring 上下文。
 

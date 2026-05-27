@@ -75,6 +75,7 @@
 | `gateway` | API Gateway | Spring Cloud Gateway + JWT + Sentinel + RedissonReactiveClient |
 | `object-storage` | Data Plane | StorageBackend (MinIO/Local/OSS) + Redis + RabbitMQ Outbox |
 | `object-metadata` | Control Plane | MySQL + MyBatis-Plus + Redis Cache + RabbitMQ Consumer |
+| `admin-ui` | Admin Dashboard | React 19 + Vite + shadcn/ui + i18n |
 | `common` | Shared Library | DTOs, S3ErrorCode, StorageBackend Interface, HotKeyUtil |
 
 ---
