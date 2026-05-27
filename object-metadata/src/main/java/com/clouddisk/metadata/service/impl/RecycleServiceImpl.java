@@ -29,13 +29,30 @@ public class RecycleServiceImpl implements RecycleService {
     private final RestTemplate restTemplate;
 
     @Override
-    public List<ObjectInfo> listRecycled(Long bucketId, Long userId) {
+    public com.baomidou.mybatisplus.extension.plugins.pagination.Page<ObjectInfo> listRecycled(Long bucketId, Long userId, int pageNum, int pageSize) {
+        // 获取用户拥有的 bucket 列表，用于权限过滤
+        List<Long> userBucketIds = bucketInfoMapper.selectList(
+                        new LambdaQueryWrapper<BucketInfo>()
+                                .eq(BucketInfo::getOwnerUserId, userId))
+                .stream().map(BucketInfo::getId).toList();
+
+        if (userBucketIds.isEmpty()) {
+            com.baomidou.mybatisplus.extension.plugins.pagination.Page<ObjectInfo> emptyPage =
+                    new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize);
+            emptyPage.setRecords(List.of());
+            emptyPage.setTotal(0);
+            return emptyPage;
+        }
+
         LambdaQueryWrapper<ObjectInfo> wrapper = new LambdaQueryWrapper<ObjectInfo>()
-                .eq(ObjectInfo::getStatus, ObjectInfo.Status.RECYCLED);
+                .eq(ObjectInfo::getStatus, ObjectInfo.Status.RECYCLED)
+                .in(ObjectInfo::getBucketId, userBucketIds);
         if (bucketId != null) {
             wrapper.eq(ObjectInfo::getBucketId, bucketId);
         }
-        return objectInfoMapper.selectList(wrapper);
+        wrapper.orderByDesc(ObjectInfo::getUpdatedAt);
+
+        return objectInfoMapper.selectPage(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize), wrapper);
     }
 
     @Override
@@ -58,49 +75,65 @@ public class RecycleServiceImpl implements RecycleService {
     /**
      * 回收站过期清理 —— XXL-Job 调度，建议每天凌晨 3 点执行
      * 将超过 30 天的 RECYCLED 对象标记为 DELETED，并物理删除 MinIO 文件
+     * 采用分页批处理，避免一次性加载大量数据导致 OOM
      */
     @Override
     @XxlJob("recycleCleanupHandler")
     public void cleanExpiredObjects() {
         LocalDateTime threshold = LocalDateTime.now().minusDays(BusinessConstants.RECYCLE_RETENTION_DAYS);
-        LambdaQueryWrapper<ObjectInfo> wrapper = new LambdaQueryWrapper<ObjectInfo>()
-                .eq(ObjectInfo::getStatus, ObjectInfo.Status.RECYCLED)
-                .lt(ObjectInfo::getUpdatedAt, threshold);
+        int batchSize = 100;
+        int processed = 0;
 
-        List<ObjectInfo> expired = objectInfoMapper.selectList(wrapper);
-        if (expired.isEmpty()) {
-            return;
-        }
+        while (true) {
+            LambdaQueryWrapper<ObjectInfo> wrapper = new LambdaQueryWrapper<ObjectInfo>()
+                    .eq(ObjectInfo::getStatus, ObjectInfo.Status.RECYCLED)
+                    .lt(ObjectInfo::getUpdatedAt, threshold)
+                    .last("LIMIT " + batchSize);
 
-        log.info("回收站过期清理: 发现 {} 个过期对象", expired.size());
-        for (ObjectInfo obj : expired) {
-            objectInfoMapper.update(null,
-                    new LambdaUpdateWrapper<ObjectInfo>()
-                            .eq(ObjectInfo::getId, obj.getId())
-                            .set(ObjectInfo::getStatus, ObjectInfo.Status.DELETED));
-
-            // 物理删除 MinIO 文件
-            try {
-                BucketInfo bucket = bucketInfoMapper.selectById(obj.getBucketId());
-                if (bucket != null) {
-                    String key = stripLeadingSlash(obj.getObjectKey());
-                    restTemplate.delete("http://object-storage:38081/{bucket}/{objectKey}",
-                            bucket.getBucketName(), key);
-                }
-            } catch (org.springframework.web.client.HttpClientErrorException e) {
-                log.warn("回收站清理: object-storage 返回 4xx (文件可能已不存在): bucket={}, key={}, status={}",
-                        obj.getBucketId(), obj.getObjectKey(), e.getStatusCode().value());
-            } catch (Exception e) {
-                log.error("回收站清理: 物理删除文件失败, 稍后重试: bucket={}, key={}",
-                        obj.getBucketId(), obj.getObjectKey(), e);
-                continue;
+            List<ObjectInfo> expired = objectInfoMapper.selectList(wrapper);
+            if (expired.isEmpty()) {
+                break;
             }
 
-            objectInfoMapper.delete(
-                    new LambdaQueryWrapper<ObjectInfo>()
-                            .eq(ObjectInfo::getId, obj.getId())
-                            .eq(ObjectInfo::getBucketId, obj.getBucketId()));
-            log.info("回收站对象已过期清理: id={}, key={}", obj.getId(), obj.getObjectKey());
+            log.info("回收站过期清理: 本批次 {} 个过期对象", expired.size());
+            for (ObjectInfo obj : expired) {
+                objectInfoMapper.update(null,
+                        new LambdaUpdateWrapper<ObjectInfo>()
+                                .eq(ObjectInfo::getId, obj.getId())
+                                .set(ObjectInfo::getStatus, ObjectInfo.Status.DELETED));
+
+                // 物理删除 MinIO 文件
+                try {
+                    BucketInfo bucket = bucketInfoMapper.selectById(obj.getBucketId());
+                    if (bucket != null) {
+                        String key = stripLeadingSlash(obj.getObjectKey());
+                        restTemplate.delete("http://object-storage:38081/{bucket}/{objectKey}",
+                                bucket.getBucketName(), key);
+                    }
+                } catch (org.springframework.web.client.HttpClientErrorException e) {
+                    log.warn("回收站清理: object-storage 返回 4xx (文件可能已不存在): bucket={}, key={}, status={}",
+                            obj.getBucketId(), obj.getObjectKey(), e.getStatusCode().value());
+                } catch (Exception e) {
+                    log.error("回收站清理: 物理删除文件失败, 稍后重试: bucket={}, key={}",
+                            obj.getBucketId(), obj.getObjectKey(), e);
+                    continue;
+                }
+
+                objectInfoMapper.delete(
+                        new LambdaQueryWrapper<ObjectInfo>()
+                                .eq(ObjectInfo::getId, obj.getId())
+                                .eq(ObjectInfo::getBucketId, obj.getBucketId()));
+                log.info("回收站对象已过期清理: id={}, key={}", obj.getId(), obj.getObjectKey());
+                processed++;
+            }
+
+            if (expired.size() < batchSize) {
+                break;
+            }
+        }
+
+        if (processed > 0) {
+            log.info("回收站过期清理完成: 共处理 {} 个对象", processed);
         }
     }
 

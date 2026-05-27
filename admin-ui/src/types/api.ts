@@ -5,6 +5,15 @@ export interface ApiResponse<T> {
   message?: string
 }
 
+// --- Pagination ---
+export interface PageResult<T> {
+  list: T[]
+  total: number
+  pageNum: number
+  pageSize: number
+  totalPages: number
+}
+
 // --- Auth ---
 export interface LoginRequest {
   username: string

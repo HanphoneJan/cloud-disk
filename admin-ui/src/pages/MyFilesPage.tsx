@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { listBuckets } from '@/api/buckets'
 import { Button } from '@/components/ui/button'
+import Pagination from '@/components/Pagination'
 import BucketGrid from '@/components/BucketGrid'
 import CreateBucketDialog from '@/components/CreateBucketDialog'
 import DeleteBucketDialog from '@/components/DeleteBucketDialog'
@@ -11,11 +12,14 @@ import { HardDrive, Plus, Loader2, AlertCircle } from 'lucide-react'
 export default function MyFilesPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const [pageNum, setPageNum] = useState(1)
 
-  const { data: buckets, isLoading, isError, refetch } = useQuery({
-    queryKey: ['buckets'],
-    queryFn: listBuckets,
+  const { data: pageResult, isLoading, isError, refetch } = useQuery({
+    queryKey: ['buckets', pageNum],
+    queryFn: () => listBuckets(pageNum, 20),
   })
+
+  const buckets = pageResult?.list ?? []
 
   const [showCreate, setShowCreate] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
@@ -53,11 +57,18 @@ export default function MyFilesPage() {
           </Button>
         </div>
       ) : (
-        <BucketGrid
-          buckets={buckets}
-          onDelete={setDeleteTarget}
-          onCreateClick={() => setShowCreate(true)}
-        />
+        <>
+          <BucketGrid
+            buckets={buckets}
+            onDelete={setDeleteTarget}
+            onCreateClick={() => setShowCreate(true)}
+          />
+          <Pagination
+            pageNum={pageResult?.pageNum ?? 1}
+            totalPages={pageResult?.totalPages ?? 1}
+            onPageChange={setPageNum}
+          />
+        </>
       )}
 
       <CreateBucketDialog

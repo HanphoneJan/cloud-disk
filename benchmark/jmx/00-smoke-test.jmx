@@ -935,7 +935,7 @@
             <hashTree/>
             <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract shareId" enabled="true">
               <stringProp name="JSONPostProcessor.referenceNames">SHARE_ID</stringProp>
-              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data[0].id</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data.list[0].id</stringProp>
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
               <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
             </JSONPostProcessor>
@@ -1043,14 +1043,14 @@
             <hashTree/>
             <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract recycleId" enabled="true">
               <stringProp name="JSONPostProcessor.referenceNames">RECYCLE_ID</stringProp>
-              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data[0].id</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data.list[0].id</stringProp>
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
               <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
             </JSONPostProcessor>
             <hashTree/>
             <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract bucketId for restore" enabled="true">
               <stringProp name="JSONPostProcessor.referenceNames">BUCKET_ID</stringProp>
-              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data[0].bucketId</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data.list[0].bucketId</stringProp>
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
               <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
             </JSONPostProcessor>
@@ -1135,14 +1135,14 @@
             <hashTree/>
             <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract recycleId2" enabled="true">
               <stringProp name="JSONPostProcessor.referenceNames">RECYCLE_ID_2</stringProp>
-              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data[0].id</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data.list[0].id</stringProp>
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
               <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
             </JSONPostProcessor>
             <hashTree/>
             <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract bucketId2 for permanent delete" enabled="true">
               <stringProp name="JSONPostProcessor.referenceNames">BUCKET_ID_2</stringProp>
-              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data[0].bucketId</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.data.list[0].bucketId</stringProp>
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
               <stringProp name="JSONPostProcessor.defaultValues">0</stringProp>
             </JSONPostProcessor>

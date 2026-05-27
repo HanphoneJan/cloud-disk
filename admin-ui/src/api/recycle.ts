@@ -1,8 +1,10 @@
 import apiClient from './client'
-import type { ApiResponse, RecycleItem } from '@/types/api'
+import type { ApiResponse, PageResult, RecycleItem } from '@/types/api'
 
-export async function listRecycle(): Promise<RecycleItem[]> {
-  const res = await apiClient.get<ApiResponse<RecycleItem[]>>('/admin/recycle')
+export async function listRecycle(pageNum = 1, pageSize = 20): Promise<PageResult<RecycleItem>> {
+  const res = await apiClient.get<ApiResponse<PageResult<RecycleItem>>>('/admin/recycle', {
+    params: { pageNum, pageSize },
+  })
   return res.data.data
 }
 

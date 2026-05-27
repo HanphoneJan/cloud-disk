@@ -4,6 +4,7 @@ import com.clouddisk.common.exception.GlobalExceptionHandler;
 import com.clouddisk.metadata.dto.ShareCreateRequest;
 import com.clouddisk.metadata.entity.ShareLink;
 import com.clouddisk.metadata.service.ShareService;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -117,18 +118,21 @@ class ShareControllerTest {
             link.setMaxDownloads(50);
             link.setCreatedAt(LocalDateTime.of(2026, 5, 15, 10, 0));
 
-            when(shareService.listMyShares(any())).thenReturn(List.of(link));
+            Page<ShareLink> page = new Page<>(1, 20);
+            page.setRecords(List.of(link));
+            page.setTotal(1);
+            when(shareService.listMyShares(any(), anyInt(), anyInt())).thenReturn(page);
 
             mockMvc.perform(get("/admin/shares")
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200))
-                    .andExpect(jsonPath("$.data[0].id").value(1))
-                    .andExpect(jsonPath("$.data[0].token").value("token-1"))
-                    .andExpect(jsonPath("$.data[0].status").value("ACTIVE"))
-                    .andExpect(jsonPath("$.data[0].currentDownloads").value(3))
-                    .andExpect(jsonPath("$.data[0].maxDownloads").value(50))
-                    .andExpect(jsonPath("$.data[0].createdAt").exists());
+                    .andExpect(jsonPath("$.data.list[0].id").value(1))
+                    .andExpect(jsonPath("$.data.list[0].token").value("token-1"))
+                    .andExpect(jsonPath("$.data.list[0].status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.data.list[0].currentDownloads").value(3))
+                    .andExpect(jsonPath("$.data.list[0].maxDownloads").value(50))
+                    .andExpect(jsonPath("$.data.list[0].createdAt").exists());
         }
 
         @Test
@@ -148,13 +152,16 @@ class ShareControllerTest {
             expired.setStatus(ShareLink.Status.EXPIRED);
             expired.setCreatedAt(LocalDateTime.now());
 
-            when(shareService.listMyShares(any())).thenReturn(List.of(revoked, expired));
+            Page<ShareLink> page = new Page<>(1, 20);
+            page.setRecords(List.of(revoked, expired));
+            page.setTotal(2);
+            when(shareService.listMyShares(any(), anyInt(), anyInt())).thenReturn(page);
 
             mockMvc.perform(get("/admin/shares")
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[0].status").value("REVOKED"))
-                    .andExpect(jsonPath("$.data[1].status").value("EXPIRED"));
+                    .andExpect(jsonPath("$.data.list[0].status").value("REVOKED"))
+                    .andExpect(jsonPath("$.data.list[1].status").value("EXPIRED"));
         }
     }
 

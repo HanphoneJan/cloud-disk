@@ -1,5 +1,6 @@
 package com.clouddisk.metadata.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clouddisk.metadata.dto.ShareCreateRequest;
 import com.clouddisk.metadata.entity.ShareLink;
 
@@ -12,7 +13,7 @@ public interface ShareService {
 
     ShareLink verifyShareToken(String token, String password);
 
-    List<ShareLink> listMyShares(Long userId);
+    Page<ShareLink> listMyShares(Long userId, int pageNum, int pageSize);
 
     void revokeShare(Long shareId, Long userId);
 

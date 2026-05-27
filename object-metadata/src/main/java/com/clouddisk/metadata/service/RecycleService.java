@@ -1,12 +1,11 @@
 package com.clouddisk.metadata.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.clouddisk.metadata.entity.ObjectInfo;
-
-import java.util.List;
 
 public interface RecycleService {
 
-    List<ObjectInfo> listRecycled(Long bucketId, Long userId);
+    Page<ObjectInfo> listRecycled(Long bucketId, Long userId, int pageNum, int pageSize);
 
     void restoreObject(Long objectId, Long bucketId);
 

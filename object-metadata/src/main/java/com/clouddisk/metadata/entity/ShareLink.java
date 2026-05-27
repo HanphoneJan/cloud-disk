@@ -16,6 +16,8 @@ public class ShareLink {
 
     private Long bucketId;
 
+    private Long userId;
+
     /** JSON 数组：被分享的对象键列表 */
     private String objectKeys;
 

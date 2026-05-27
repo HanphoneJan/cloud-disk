@@ -11,6 +11,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -50,29 +52,35 @@ class RecycleControllerTest {
             obj.setSize(1024L);
             obj.setUpdatedAt(LocalDateTime.of(2026, 5, 15, 10, 0));
 
-            when(recycleService.listRecycled(isNull(), isNull())).thenReturn(List.of(obj));
+            Page<ObjectInfo> page = new Page<>(1, 20);
+            page.setRecords(List.of(obj));
+            page.setTotal(1);
+            when(recycleService.listRecycled(isNull(), isNull(), anyInt(), anyInt())).thenReturn(page);
 
             mockMvc.perform(get("/admin/recycle")
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200))
-                    .andExpect(jsonPath("$.data[0].id").value(1))
-                    .andExpect(jsonPath("$.data[0].objectKey").value("deleted-file.txt"))
-                    .andExpect(jsonPath("$.data[0].size").value(1024));
+                    .andExpect(jsonPath("$.data.list[0].id").value(1))
+                    .andExpect(jsonPath("$.data.list[0].objectKey").value("deleted-file.txt"))
+                    .andExpect(jsonPath("$.data.list[0].size").value(1024));
         }
 
         @Test
         @DisplayName("可按 bucketId 过滤")
         void shouldFilterByBucketId() throws Exception {
-            when(recycleService.listRecycled(eq(5L), isNull())).thenReturn(List.of());
+            Page<ObjectInfo> page = new Page<>(1, 20);
+            page.setRecords(List.of());
+            page.setTotal(0);
+            when(recycleService.listRecycled(eq(5L), isNull(), anyInt(), anyInt())).thenReturn(page);
 
             mockMvc.perform(get("/admin/recycle")
                             .accept(MediaType.APPLICATION_JSON)
                             .param("bucketId", "5"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200))
-                    .andExpect(jsonPath("$.data").isArray())
-                    .andExpect(jsonPath("$.data").isEmpty());
+                    .andExpect(jsonPath("$.data.list").isArray())
+                    .andExpect(jsonPath("$.data.list").isEmpty());
         }
     }
 

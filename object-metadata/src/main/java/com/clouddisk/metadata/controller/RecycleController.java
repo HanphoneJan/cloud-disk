@@ -1,5 +1,6 @@
 package com.clouddisk.metadata.controller;
 
+import com.clouddisk.common.dto.PageResult;
 import com.clouddisk.common.dto.Result;
 import com.clouddisk.metadata.entity.ObjectInfo;
 import com.clouddisk.metadata.service.RecycleService;
@@ -18,14 +19,19 @@ public class RecycleController {
 
     /**
      * 回收站列表
-     * GET /admin/recycle?bucketId=
+     * GET /admin/recycle?bucketId=&pageNum=1&pageSize=20
      */
     @GetMapping("/admin/recycle")
-    public Result<List<Map<String, Object>>> listRecycled(
+    public Result<PageResult<Map<String, Object>>> listRecycled(
             @RequestParam(required = false) Long bucketId,
-            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
-        List<ObjectInfo> list = recycleService.listRecycled(bucketId, userId);
-        List<Map<String, Object>> result = list.stream().map(obj -> {
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestParam(defaultValue = "1") int pageNum,
+            @RequestParam(defaultValue = "20") int pageSize) {
+
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<ObjectInfo> page =
+                recycleService.listRecycled(bucketId, userId, pageNum, pageSize);
+
+        List<Map<String, Object>> list = page.getRecords().stream().map(obj -> {
             Map<String, Object> m = new HashMap<>();
             m.put("id", obj.getId());
             m.put("bucketId", obj.getBucketId());
@@ -34,6 +40,9 @@ public class RecycleController {
             m.put("updatedAt", obj.getUpdatedAt() != null ? obj.getUpdatedAt().toString() : null);
             return m;
         }).toList();
+
+        PageResult<Map<String, Object>> result = new PageResult<>(
+                list, page.getTotal(), page.getCurrent(), page.getSize());
         return Result.success(result);
     }
 

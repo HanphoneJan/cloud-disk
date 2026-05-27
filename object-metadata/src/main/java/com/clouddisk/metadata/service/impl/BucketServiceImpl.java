@@ -53,13 +53,14 @@ public class BucketServiceImpl implements BucketService {
     }
 
     @Override
-    public List<BucketInfo> listBuckets(Long userId) {
+    public com.baomidou.mybatisplus.extension.plugins.pagination.Page<BucketInfo> listBuckets(Long userId, int pageNum, int pageSize) {
         LambdaQueryWrapper<BucketInfo> wrapper = new LambdaQueryWrapper<BucketInfo>()
                 .eq(BucketInfo::getStatus, BucketInfo.Status.ACTIVE);
         if (userId != null) {
             wrapper.eq(BucketInfo::getOwnerUserId, userId);
         }
-        return bucketInfoMapper.selectList(wrapper);
+        wrapper.orderByDesc(BucketInfo::getCreatedAt);
+        return bucketInfoMapper.selectPage(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize), wrapper);
     }
 
     @Override

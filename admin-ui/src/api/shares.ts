@@ -1,6 +1,7 @@
 import apiClient from './client'
 import type {
   ApiResponse,
+  PageResult,
   CreateShareRequest,
   CreateShareResponse,
   Share,
@@ -12,9 +13,10 @@ export async function createShare(data: CreateShareRequest): Promise<CreateShare
   return res.data.data
 }
 
-export async function listShares(userId: string): Promise<Share[]> {
-  const res = await apiClient.get<ApiResponse<Share[]>>('/admin/shares', {
+export async function listShares(userId: string, pageNum = 1, pageSize = 20): Promise<PageResult<Share>> {
+  const res = await apiClient.get<ApiResponse<PageResult<Share>>>('/admin/shares', {
     headers: { 'X-User-Id': userId },
+    params: { pageNum, pageSize },
   })
   return res.data.data
 }

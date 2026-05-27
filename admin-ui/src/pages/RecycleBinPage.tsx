@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { listRecycle, restoreRecycleItem, deleteRecycleItem, emptyRecycle } from '@/api/recycle'
 import { useAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
+import Pagination from '@/components/Pagination'
 import {
   Dialog,
   DialogContent,
@@ -29,14 +30,17 @@ export default function RecycleBinPage() {
   const userId = user?.id ?? ''
   const { t } = useTranslation()
 
+  const [pageNum, setPageNum] = useState(1)
   const [deleteTarget, setDeleteTarget] = useState<RecycleItem | null>(null)
   const [showEmptyAll, setShowEmptyAll] = useState(false)
   const [restoring, setRestoring] = useState<string | null>(null)
 
-  const { data: items, isLoading, isError, refetch } = useQuery({
-    queryKey: ['recycle'],
-    queryFn: listRecycle,
+  const { data: pageResult, isLoading, isError, refetch } = useQuery({
+    queryKey: ['recycle', pageNum],
+    queryFn: () => listRecycle(pageNum, 20),
   })
+
+  const items = pageResult?.list ?? []
 
   const restoreMutation = useMutation({
     mutationFn: (id: string) => restoreRecycleItem(id),
@@ -69,7 +73,7 @@ export default function RecycleBinPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{t('pages:recycleBin.title')}</h1>
-        {items && items.length > 0 && (
+        {pageResult && pageResult.total > 0 && (
           <Button
             variant="outline"
             size="sm"
@@ -178,6 +182,11 @@ export default function RecycleBinPage() {
               ))}
             </tbody>
           </table>
+          <Pagination
+            pageNum={pageResult?.pageNum ?? 1}
+            totalPages={pageResult?.totalPages ?? 1}
+            onPageChange={setPageNum}
+          />
         </div>
       )}
 
@@ -218,7 +227,7 @@ export default function RecycleBinPage() {
             <DialogTitle>{t('pages:recycleBin.emptyTitle')}</DialogTitle>
             <DialogDescription>
               {t('pages:recycleBin.emptyDesc')}{' '}
-              <span className="font-medium">{items?.length ?? 0}</span>{' '}
+              <span className="font-medium">{pageResult?.total ?? 0}</span>{' '}
               {t('pages:recycleBin.emptyNote')}
             </DialogDescription>
           </DialogHeader>

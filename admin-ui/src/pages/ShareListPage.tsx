@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import Pagination from '@/components/Pagination'
 import {
   Dialog,
   DialogContent,
@@ -34,14 +35,17 @@ export default function ShareListPage() {
   const { t } = useTranslation()
 
   const [search, setSearch] = useState('')
+  const [pageNum, setPageNum] = useState(1)
   const [revokeTarget, setRevokeTarget] = useState<Share | null>(null)
   const [copiedToken, setCopiedToken] = useState<string | null>(null)
 
-  const { data: shares, isLoading, isError, refetch } = useQuery({
-    queryKey: ['shares', userId],
-    queryFn: () => listShares(userId),
+  const { data: pageResult, isLoading, isError, refetch } = useQuery({
+    queryKey: ['shares', userId, pageNum],
+    queryFn: () => listShares(userId, pageNum, 20),
     enabled: !!userId,
   })
+
+  const shares = pageResult?.list ?? []
 
   const revokeMutation = useMutation({
     mutationFn: (shareId: string) => revokeShare(shareId, userId),
@@ -50,6 +54,10 @@ export default function ShareListPage() {
       setRevokeTarget(null)
     },
   })
+
+  const handlePageChange = (page: number) => {
+    setPageNum(page)
+  }
 
   const handleCopy = (token: string) => {
     navigator.clipboard.writeText(`${window.location.origin}/s/${token}`)
@@ -216,6 +224,11 @@ export default function ShareListPage() {
               ))}
             </tbody>
           </table>
+          <Pagination
+            pageNum={pageResult?.pageNum ?? 1}
+            totalPages={pageResult?.totalPages ?? 1}
+            onPageChange={handlePageChange}
+          />
         </div>
       )}
 

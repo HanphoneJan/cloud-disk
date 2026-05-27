@@ -13,6 +13,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -85,27 +87,34 @@ class BucketControllerTest {
             bucket.setBucketName("my-bucket");
             bucket.setCreatedAt(LocalDateTime.of(2026, 5, 15, 10, 0));
 
-            when(bucketService.listBuckets(isNull())).thenReturn(List.of(bucket));
+            Page<BucketInfo> page = new Page<>(1, 20);
+            page.setRecords(List.of(bucket));
+            page.setTotal(1);
+            when(bucketService.listBuckets(isNull(), anyInt(), anyInt())).thenReturn(page);
 
             mockMvc.perform(get("/")
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200))
-                    .andExpect(jsonPath("$.data[0].Name").value("my-bucket"))
-                    .andExpect(jsonPath("$.data[0].CreationDate").exists());
+                    .andExpect(jsonPath("$.data.list[0].Name").value("my-bucket"))
+                    .andExpect(jsonPath("$.data.list[0].CreationDate").exists());
         }
 
         @Test
-        @DisplayName("空桶列表返回空数组")
+        @DisplayName("空桶列表返回空分页")
         void shouldReturnEmptyList() throws Exception {
-            when(bucketService.listBuckets(isNull())).thenReturn(List.of());
+            Page<BucketInfo> page = new Page<>(1, 20);
+            page.setRecords(List.of());
+            page.setTotal(0);
+            when(bucketService.listBuckets(isNull(), anyInt(), anyInt())).thenReturn(page);
 
             mockMvc.perform(get("/")
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200))
-                    .andExpect(jsonPath("$.data").isArray())
-                    .andExpect(jsonPath("$.data").isEmpty());
+                    .andExpect(jsonPath("$.data.list").isArray())
+                    .andExpect(jsonPath("$.data.list").isEmpty())
+                    .andExpect(jsonPath("$.data.total").value(0));
         }
     }
 

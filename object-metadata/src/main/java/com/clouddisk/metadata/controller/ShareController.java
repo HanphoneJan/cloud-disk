@@ -1,5 +1,6 @@
 package com.clouddisk.metadata.controller;
 
+import com.clouddisk.common.dto.PageResult;
 import com.clouddisk.common.dto.Result;
 import com.clouddisk.metadata.dto.ShareCreateRequest;
 import com.clouddisk.metadata.dto.ShareVerifyRequest;
@@ -55,14 +56,18 @@ public class ShareController {
 
     /**
      * 我的分享列表
-     * GET /admin/shares
+     * GET /admin/shares?pageNum=1&pageSize=20
      */
     @GetMapping("/admin/shares")
-    public Result<List<Map<String, Object>>> listMyShares(
-            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+    public Result<PageResult<Map<String, Object>>> listMyShares(
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestParam(defaultValue = "1") int pageNum,
+            @RequestParam(defaultValue = "20") int pageSize) {
 
-        List<ShareLink> shares = shareService.listMyShares(userId);
-        List<Map<String, Object>> result = shares.stream().map(link -> {
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<ShareLink> page =
+                shareService.listMyShares(userId, pageNum, pageSize);
+
+        List<Map<String, Object>> list = page.getRecords().stream().map(link -> {
             Map<String, Object> m = new HashMap<>();
             m.put("id", link.getId());
             m.put("token", link.getToken());
@@ -74,6 +79,9 @@ public class ShareController {
             m.put("createdAt", link.getCreatedAt() != null ? link.getCreatedAt().toString() : null);
             return m;
         }).toList();
+
+        PageResult<Map<String, Object>> result = new PageResult<>(
+                list, page.getTotal(), page.getCurrent(), page.getSize());
         return Result.success(result);
     }
 

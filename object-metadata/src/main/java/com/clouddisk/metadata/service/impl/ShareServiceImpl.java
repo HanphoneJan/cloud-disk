@@ -55,6 +55,7 @@ public class ShareServiceImpl implements ShareService {
         ShareLink link = new ShareLink();
         link.setToken(token);
         link.setBucketId(bucket.getId());
+        link.setUserId(bucket.getOwnerUserId());
 
         try {
             link.setObjectKeys(objectMapper.writeValueAsString(request.getObjectKeys()));
@@ -130,11 +131,17 @@ public class ShareServiceImpl implements ShareService {
     }
 
     @Override
-    public List<ShareLink> listMyShares(Long userId) {
+    public com.baomidou.mybatisplus.extension.plugins.pagination.Page<ShareLink> listMyShares(Long userId, int pageNum, int pageSize) {
         if (userId == null) {
-            return List.of();
+            com.baomidou.mybatisplus.extension.plugins.pagination.Page<ShareLink> emptyPage =
+                    new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize);
+            emptyPage.setRecords(List.of());
+            emptyPage.setTotal(0);
+            return emptyPage;
         }
-        return shareLinkMapper.findByOwnerUserId(userId);
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<ShareLink> page =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize);
+        return shareLinkMapper.findByOwnerUserIdPage(userId, page);
     }
 
     @Override

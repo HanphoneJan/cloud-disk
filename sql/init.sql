@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS share_link (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     token VARCHAR(32) NOT NULL UNIQUE COMMENT '短码',
     bucket_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL COMMENT '分享创建者（bucket 所有者）',
     object_keys JSON NOT NULL COMMENT '分享的对象键列表',
     password VARCHAR(255) COMMENT 'bcrypt 加密，可空表示公开分享',
     expire_at DATETIME NOT NULL,
@@ -88,7 +89,8 @@ CREATE TABLE IF NOT EXISTS share_link (
     status ENUM('ACTIVE', 'EXPIRED', 'REVOKED') NOT NULL DEFAULT 'ACTIVE',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_token (token),
-    INDEX idx_status (status)
+    INDEX idx_status (status),
+    INDEX idx_user_id (user_id)
 ) ENGINE=InnoDB;
 
 -- 插入测试用户 (密码: 123456, bcrypt)

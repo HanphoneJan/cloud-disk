@@ -2,6 +2,7 @@ package com.clouddisk.metadata.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.clouddisk.common.constant.BusinessConstants;
+import com.clouddisk.common.dto.PageResult;
 import com.clouddisk.common.dto.Result;
 import com.clouddisk.metadata.entity.BucketInfo;
 import com.clouddisk.metadata.entity.ObjectInfo;
@@ -39,15 +40,17 @@ public class BucketController {
     }
 
     /**
-     * ListBuckets — GET /
+     * ListBuckets — GET /?pageNum=1&pageSize=20
      */
     @GetMapping("/")
-    public ResponseEntity<Result<List<Map<String, String>>>> listBuckets(
-            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+    public ResponseEntity<Result<PageResult<Map<String, String>>>> listBuckets(
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestParam(defaultValue = "1") int pageNum,
+            @RequestParam(defaultValue = "20") int pageSize) {
 
-        List<BucketInfo> buckets = bucketService.listBuckets(userId);
+        Page<BucketInfo> page = bucketService.listBuckets(userId, pageNum, pageSize);
 
-        List<Map<String, String>> bucketList = buckets.stream()
+        List<Map<String, String>> bucketList = page.getRecords().stream()
                 .map(b -> {
                     long objectCount = objectInfoMapper.countByBucketId(b.getId());
                     long totalSize = objectInfoMapper.sumSizeByBucketId(b.getId());
@@ -61,7 +64,9 @@ public class BucketController {
                 })
                 .collect(Collectors.toList());
 
-        return ResponseEntity.ok(Result.success(bucketList));
+        PageResult<Map<String, String>> result = new PageResult<>(
+                bucketList, page.getTotal(), page.getCurrent(), page.getSize());
+        return ResponseEntity.ok(Result.success(result));
     }
 
     /**

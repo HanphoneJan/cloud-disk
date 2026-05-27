@@ -1,8 +1,10 @@
 import apiClient from './client'
-import type { ApiResponse, Bucket } from '@/types/api'
+import type { ApiResponse, PageResult, Bucket } from '@/types/api'
 
-export async function listBuckets(): Promise<Bucket[]> {
-  const res = await apiClient.get<{ data: Bucket[] }>('/')
+export async function listBuckets(pageNum = 1, pageSize = 20): Promise<PageResult<Bucket>> {
+  const res = await apiClient.get<ApiResponse<PageResult<Bucket>>>('/', {
+    params: { pageNum, pageSize },
+  })
   return res.data.data
 }
 
