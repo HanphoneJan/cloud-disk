@@ -239,6 +239,24 @@ public class ObjectServiceImpl implements ObjectService {
     }
 
     @Override
+    public String getPresignedDownloadUrl(String bucketName, String objectKey, int expirySeconds) {
+        String normalizedKey = objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
+        try {
+            StorageBackend backend = storageBackendFactory.getBackend(bucketName);
+            return backend.presignGetObject(bucketName, normalizedKey, expirySeconds);
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (UnsupportedOperationException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("生成预签名下载 URL 失败: bucket={}, objectKey={}", bucketName, objectKey, e);
+            throw new com.clouddisk.common.exception.BaseException(
+                    com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR,
+                    "Failed to generate pre-signed download URL: " + e.getMessage());
+        }
+    }
+
+    @Override
     public PresignedUrlResponse generatePresignedUrl(String bucketName, String objectKey,
             String method, int expirySeconds) {
         // {*objectKey} 捕获前导 /，MinIO 中实际存储的 key 不含前导 /

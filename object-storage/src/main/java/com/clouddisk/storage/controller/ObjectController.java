@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.InputStream;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
@@ -46,11 +47,32 @@ public class ObjectController {
         return ResponseEntity.status(HttpStatus.CREATED).body(Result.success(result));
     }
 
-    /** GetObject — GET /{bucket}/{*objectKey} */
+    /**
+     * GetObject — GET /{bucket}/{*objectKey}
+     *
+     * 默认返回 302 跳转至预签名 URL，让客户端直连存储后端下载，
+     * 减轻 Gateway 带宽压力。Local 存储或不支持预签名的后端自动回退到代理模式。
+     * 如需强制代理模式，传 ?proxy 参数。
+     */
     @GetMapping("/{bucket}/{*objectKey}")
-    public ResponseEntity<StreamingResponseBody> getObject(
+    public ResponseEntity<?> getObject(
             @PathVariable String bucket,
-            @PathVariable String objectKey) {
+            @PathVariable String objectKey,
+            @RequestParam(required = false, name = "proxy") boolean proxy) {
+
+        // 默认走 302 预签名跳转；显式传 proxy=true 或不支持时回退到代理模式
+        if (!proxy) {
+            try {
+                String url = objectService.getPresignedDownloadUrl(bucket, objectKey, 300);
+                return ResponseEntity.status(HttpStatus.FOUND)
+                        .location(URI.create(url))
+                        .build();
+            } catch (UnsupportedOperationException e) {
+                log.warn("存储后端不支持预签名 URL，回退到代理下载: bucket={}, objectKey={}", bucket, objectKey);
+            }
+        }
+
+        // 代理模式：流式下载（兼容 Local 存储、Range 请求等场景）
         com.clouddisk.storage.dto.ObjectData data = objectService.getObjectWithMeta(bucket, objectKey);
 
         HttpHeaders headers = new HttpHeaders();

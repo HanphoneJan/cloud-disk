@@ -34,4 +34,10 @@ public interface ObjectService {
      */
     PresignedUrlResponse generatePresignedUrl(String bucketName, String objectKey,
             String method, int expirySeconds);
+
+    /**
+     * 获取对象的预签名下载 URL（用于 302 跳转下载）。
+     * @throws UnsupportedOperationException 如果存储后端不支持预签名 URL（如 LOCAL）
+     */
+    String getPresignedDownloadUrl(String bucketName, String objectKey, int expirySeconds);
 }

@@ -235,6 +235,8 @@ services:
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
+      # 允许所有 Origin 的 CORS（开发环境）；预签名 URL 下载时客户端直连 MinIO 需要此配置
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
     ports:
       - "39000:9000"
       - "39001:9001"
