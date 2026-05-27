@@ -48,31 +48,51 @@ public class ObjectController {
     }
 
     /**
-     * GetObject — GET /{bucket}/{*objectKey}
-     *
-     * 默认返回 302 跳转至预签名 URL，让客户端直连存储后端下载，
-     * 减轻 Gateway 带宽压力。Local 存储或不支持预签名的后端自动回退到代理模式。
-     * 如需强制代理模式，传 ?proxy 参数。
+     * GetObject — 默认返回 302 跳转至预签名 URL。
+     * 客户端收到 302 后直连存储后端下载，减轻 Gateway 带宽压力。
+     * 不支持预签名的后端（如 Local）自动回退到代理模式（调用下方重载方法）。
+     */
+    /**
+     * GetObject — 默认返回 302 跳转至预签名 URL，不支持时回退到代理模式。
+     * 统一返回 StreamingResponseBody，确保 Spring 使用正确的 ReturnValueHandler。
      */
     @GetMapping("/{bucket}/{*objectKey}")
-    public ResponseEntity<?> getObject(
+    public ResponseEntity<StreamingResponseBody> getObject(
             @PathVariable String bucket,
-            @PathVariable String objectKey,
-            @RequestParam(required = false, name = "proxy") boolean proxy) {
+            @PathVariable String objectKey) {
 
-        // 默认走 302 预签名跳转；显式传 proxy=true 或不支持时回退到代理模式
-        if (!proxy) {
-            try {
-                String url = objectService.getPresignedDownloadUrl(bucket, objectKey, 300);
-                return ResponseEntity.status(HttpStatus.FOUND)
-                        .location(URI.create(url))
-                        .build();
-            } catch (UnsupportedOperationException e) {
-                log.warn("存储后端不支持预签名 URL，回退到代理下载: bucket={}, objectKey={}", bucket, objectKey);
-            }
+        try {
+            String url = objectService.getPresignedDownloadUrl(bucket, objectKey, 300);
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(URI.create(url))
+                    .body(outputStream -> {}); // 302 时 body 为空
+        } catch (UnsupportedOperationException e) {
+            log.warn("存储后端不支持预签名 URL，回退到代理下载: bucket={}, objectKey={}", bucket, objectKey);
         }
 
-        // 代理模式：流式下载（兼容 Local 存储、Range 请求等场景）
+        // 回退到代理模式
+        com.clouddisk.storage.dto.ObjectData data = objectService.getObjectWithMeta(bucket, objectKey);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(
+                data.getContentType() != null ? data.getContentType() : "application/octet-stream"));
+        headers.set("ETag", data.getEtag());
+        headers.setContentLength(data.getSize());
+        StreamingResponseBody body = outputStream -> {
+            try (InputStream in = data.getInputStream(); outputStream) {
+                in.transferTo(outputStream);
+            }
+        };
+        return ResponseEntity.ok().headers(headers).body(body);
+    }
+
+    /**
+     * GetObject 代理模式 — 显式传 ?proxy 参数时走此路径。
+     */
+    @GetMapping(value = "/{bucket}/{*objectKey}", params = "proxy")
+    public ResponseEntity<StreamingResponseBody> getObjectProxy(
+            @PathVariable String bucket,
+            @PathVariable String objectKey) {
+
         com.clouddisk.storage.dto.ObjectData data = objectService.getObjectWithMeta(bucket, objectKey);
 
         HttpHeaders headers = new HttpHeaders();

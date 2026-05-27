@@ -112,8 +112,32 @@ class ObjectControllerTest {
     class GetObject {
 
         @Test
-        @DisplayName("正常下载返回正确的响应头和内容长度")
-        void shouldReturnCorrectHeaders() throws Exception {
+        @DisplayName("默认返回 302 跳转至预签名 URL")
+        void shouldReturn302WithPresignedUrl() throws Exception {
+            String presignedUrl = "http://localhost:39000/my-bucket/file.txt?X-Amz-Signature=abc123";
+            when(objectService.getPresignedDownloadUrl("my-bucket", "/file.txt", 300))
+                    .thenReturn(presignedUrl);
+
+            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "file.txt"))
+                    .andExpect(status().isFound())
+                    .andExpect(header().string("Location", presignedUrl));
+        }
+
+        @Test
+        @DisplayName("嵌套路径返回 302 跳转")
+        void shouldReturn302ForNestedPath() throws Exception {
+            String presignedUrl = "http://localhost:39000/my-bucket/a/b/c.txt?X-Amz-Signature=abc123";
+            when(objectService.getPresignedDownloadUrl("my-bucket", "/a/b/c.txt", 300))
+                    .thenReturn(presignedUrl);
+
+            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "a/b/c.txt"))
+                    .andExpect(status().isFound())
+                    .andExpect(header().string("Location", presignedUrl));
+        }
+
+        @Test
+        @DisplayName("?proxy=true 回退到代理模式")
+        void shouldFallbackToProxyWhenProxyParam() throws Exception {
             byte[] content = "Hello, Binary!".getBytes();
             ObjectData data = ObjectData.builder()
                     .inputStream(new ByteArrayInputStream(content))
@@ -124,9 +148,8 @@ class ObjectControllerTest {
 
             when(objectService.getObjectWithMeta("my-bucket", "/file.txt")).thenReturn(data);
 
-            // Note: StreamingResponseBody 在 MockMvc standalone 中 body 可能为空，
-            // 但 headers (ETag, Content-Type, Content-Length) 已经验证了正确行为
-            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "file.txt"))
+            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "file.txt")
+                            .param("proxy", "true"))
                     .andExpect(status().isOk())
                     .andExpect(header().string("ETag", "etag-download"))
                     .andExpect(header().string("Content-Type", "text/plain"))
@@ -134,8 +157,28 @@ class ObjectControllerTest {
         }
 
         @Test
-        @DisplayName("Content-Type 缺失时默认 application/octet-stream")
-        void shouldDefaultContentType() throws Exception {
+        @DisplayName("存储后端不支持预签名时回退到代理模式")
+        void shouldFallbackToProxyWhenUnsupported() throws Exception {
+            byte[] content = {0x01, 0x02, 0x03};
+            ObjectData data = ObjectData.builder()
+                    .inputStream(new ByteArrayInputStream(content))
+                    .etag("bin-etag")
+                    .size(content.length)
+                    .contentType(null)
+                    .build();
+
+            when(objectService.getPresignedDownloadUrl("my-bucket", "/data.bin", 300))
+                    .thenThrow(new UnsupportedOperationException("Local storage"));
+            when(objectService.getObjectWithMeta("my-bucket", "/data.bin")).thenReturn(data);
+
+            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "data.bin"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "application/octet-stream"));
+        }
+
+        @Test
+        @DisplayName("代理模式 Content-Type 缺失时默认 application/octet-stream")
+        void shouldDefaultContentTypeInProxyMode() throws Exception {
             byte[] content = {0x01, 0x02, 0x03};
             ObjectData data = ObjectData.builder()
                     .inputStream(new ByteArrayInputStream(content))
@@ -146,27 +189,10 @@ class ObjectControllerTest {
 
             when(objectService.getObjectWithMeta("my-bucket", "/data.bin")).thenReturn(data);
 
-            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "data.bin"))
+            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "data.bin")
+                            .param("proxy", "true"))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Content-Type", "application/octet-stream"));
-        }
-
-        @Test
-        @DisplayName("嵌套路径下载")
-        void shouldDownloadNestedPath() throws Exception {
-            byte[] content = "folder content".getBytes();
-            ObjectData data = ObjectData.builder()
-                    .inputStream(new ByteArrayInputStream(content))
-                    .etag("nested-etag")
-                    .size(content.length)
-                    .contentType("text/plain")
-                    .build();
-
-            when(objectService.getObjectWithMeta("my-bucket", "/a/b/c.txt")).thenReturn(data);
-
-            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "a/b/c.txt"))
-                    .andExpect(status().isOk())
-                    .andExpect(content().bytes(content));
         }
     }
 
