@@ -77,6 +77,12 @@
 | `admin-ui` | 管理后台 | React 19 + Vite + shadcn/ui + i18n |
 | `common` | 公共库 | DTO、S3ErrorCode 异常枚举、StorageBackend 接口、HotKeyUtil |
 
+## 🖥 界面预览
+
+| 我的文件 | Bucket 文件浏览 |
+|---------|---------------|
+| ![我的文件](img/我的文件.png) | ![test-bucket](img/test-bucket.png) |
+
 ---
 
 ## 🚀 快速开始
@@ -129,7 +135,7 @@ curl -s -w "\nHTTP:%{http_code}" -X POST http://localhost:38080/login \
 | RabbitMQ 消息队列 | http://localhost:45672 | `admin` / `admin123` |
 | Sentinel 流控 | http://localhost:38858 | `sentinel` / `sentinel` |
 | XXL-Job 定时任务 | http://localhost:39080/xxl-job-admin | `admin` / `123456` |
-| Admin UI | http://localhost:5173 | 通过 API 登录 |
+| Admin UI | http://localhost:5173 | `admin` / `123456` |
 
 ---
 

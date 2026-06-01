@@ -78,6 +78,12 @@
 | `admin-ui` | Admin Dashboard | React 19 + Vite + shadcn/ui + i18n |
 | `common` | Shared Library | DTOs, S3ErrorCode, StorageBackend Interface, HotKeyUtil |
 
+## 🖥 Preview
+
+| My Files | Bucket Browser |
+|----------|---------------|
+| ![My Files](img/我的文件.png) | ![test-bucket](img/test-bucket.png) |
+
 ---
 
 ## 🚀 Quick Start
@@ -130,7 +136,7 @@ curl -s -w "\nHTTP:%{http_code}" -X POST http://localhost:38080/login \
 | RabbitMQ | http://localhost:45672 | `admin` / `admin123` |
 | Sentinel | http://localhost:38858 | `sentinel` / `sentinel` |
 | XXL-Job | http://localhost:39080/xxl-job-admin | `admin` / `123456` |
-| Admin UI | http://localhost:5173 | Login via API |
+| Admin UI | http://localhost:5173 | `admin` / `123456` |
 
 ---
 
