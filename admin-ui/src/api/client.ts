@@ -30,6 +30,11 @@ apiClient.interceptors.response.use(
         onUnauthorized()
       }
     }
+    // Extract backend error message into error.message so callers see
+    // meaningful text instead of "Request failed with status code XXX"
+    if (error.response?.data?.message) {
+      error.message = error.response.data.message
+    }
     return Promise.reject(error)
   }
 )

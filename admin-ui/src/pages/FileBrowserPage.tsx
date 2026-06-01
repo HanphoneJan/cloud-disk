@@ -1,7 +1,7 @@
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useMemo, useEffect } from 'react'
 import SparkMD5 from 'spark-md5'
 import { useParams, useNavigate } from '@tanstack/react-router'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   listObjects,
@@ -104,16 +104,14 @@ export default function FileBrowserPage() {
   // Error
   const [error, setError] = useState<string | null>(null)
 
-  // Pagination state
-  const [allFiles, setAllFiles] = useState<ObjectFile[]>([])
-  const [allFolders, setAllFolders] = useState<string[]>([])
-  const [continuationToken, setContinuationToken] = useState<string | null>(null)
-  const [hasMore, setHasMore] = useState(false)
-  const [loadingMore, setLoadingMore] = useState(false)
-
   // Selection state
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const isAllSelected = allFiles.length > 0 && selectedKeys.size === allFiles.length
+
+  // Reset selection when navigating to a different folder/bucket
+  useEffect(() => {
+    setSelectedKeys(new Set())
+  }, [prefix, bucket])
 
   const toggleSelectAll = useCallback(() => {
     if (isAllSelected) {
@@ -133,29 +131,41 @@ export default function FileBrowserPage() {
   }, [])
 
   const {
-    data: objectData,
+    data: pagesData,
     isLoading: objectsLoading,
     isError: objectsError,
     refetch: refetchObjects,
-  } = useQuery({
+    fetchNextPage,
+    isFetchingNextPage,
+    hasNextPage,
+  } = useInfiniteQuery({
     queryKey: ['objects', bucket, prefix],
-    queryFn: async () => {
-      const result = await listObjects({
+    queryFn: async ({ pageParam }: { pageParam: string | null }) => {
+      return listObjects({
         bucketName: bucket,
         prefix: prefix || undefined,
         delimiter: '/',
         maxKeys: 1000,
+        continuationToken: pageParam || undefined,
       })
-      // Reset accumulated data on fresh load
-      setAllFiles(result.files)
-      setAllFolders(result.folders)
-      setContinuationToken(result.nextContinuationToken)
-      setHasMore(result.isTruncated)
-      setSelectedKeys(new Set()) // Reset selection
-      return result
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.isTruncated ? lastPage.nextContinuationToken : undefined,
+    initialPageParam: null as string | null,
     enabled: !!bucket,
   })
+
+  // Derived: accumulated files and folders across all loaded pages
+  const allPages = pagesData?.pages ?? []
+  const allFiles = useMemo(
+    () => allPages.flatMap((p) => p.files),
+    [allPages]
+  )
+  const allFolders = useMemo(
+    () => [...new Set(allPages.flatMap((p) => p.folders))],
+    [allPages]
+  )
+  const hasMore = hasNextPage ?? false
 
   // Batch delete
   const [showBatchDelete, setShowBatchDelete] = useState(false)
@@ -168,35 +178,12 @@ export default function FileBrowserPage() {
     },
   })
 
-  // Load more function
-  const loadMore = useCallback(async () => {
-    if (!bucket || !hasMore || loadingMore) return
-    setLoadingMore(true)
-    try {
-      const result = await listObjects({
-        bucketName: bucket,
-        prefix: prefix || undefined,
-        delimiter: '/',
-        maxKeys: 1000,
-        continuationToken: continuationToken || undefined,
-      })
-      setAllFiles((prev) => [...prev, ...result.files])
-      setAllFolders((prev) => [...prev, ...result.folders])
-      setContinuationToken(result.nextContinuationToken)
-      setHasMore(result.isTruncated)
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('error.failedToLoad')
-      setError(msg)
-    } finally {
-      setLoadingMore(false)
-    }
-  }, [bucket, prefix, continuationToken, hasMore, loadingMore, t])
-
   const deleteMutation = useMutation({
     mutationFn: (key: string) => deleteObject(bucket, key),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['objects', bucket, prefix] })
       setDeleteTarget(null)
+      setSelectedKeys(new Set())
     },
   })
 
@@ -380,6 +367,7 @@ export default function FileBrowserPage() {
 
       if (successCount > 0) {
         queryClient.invalidateQueries({ queryKey: ['objects', bucket, prefix] })
+        setSelectedKeys(new Set())
       }
     },
     [bucket, prefix, queryClient, uploadSingleFile]
@@ -416,6 +404,7 @@ export default function FileBrowserPage() {
     try {
       await uploadFile(bucket, folderKey, new Blob([]), 'application/x-directory')
       queryClient.invalidateQueries({ queryKey: ['objects', bucket, prefix] })
+      setSelectedKeys(new Set())
       setNewFolderName('')
       setShowNewFolder(false)
     } catch (err: unknown) {
@@ -424,14 +413,12 @@ export default function FileBrowserPage() {
     }
   }, [bucket, prefix, newFolderName, queryClient])
 
-  // Filter files by search
-  const files = objectData?.files ?? []
-  const folders = objectData?.folders ?? []
+  // Filter files by search (across all loaded pages)
   const filteredFiles = search
-    ? files.filter((f) =>
+    ? allFiles.filter((f) =>
         f.key.toLowerCase().includes(search.toLowerCase())
       )
-    : files
+    : allFiles
 
   return (
     <div className="space-y-4">
@@ -743,11 +730,11 @@ export default function FileBrowserPage() {
         <div className="flex justify-center py-4">
           <Button
             variant="outline"
-            onClick={loadMore}
-            disabled={loadingMore}
+            onClick={() => fetchNextPage()}
+            disabled={isFetchingNextPage}
             className="w-full max-w-xs"
           >
-            {loadingMore ? (
+            {isFetchingNextPage ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 {t('status.loadingMore')}
@@ -845,7 +832,10 @@ export default function FileBrowserPage() {
           objectKey={copyTarget}
           open={!!copyTarget}
           onClose={() => setCopyTarget(null)}
-          onSuccess={() => queryClient.invalidateQueries({ queryKey: ['objects', bucket, prefix] })}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ['objects', bucket, prefix] })
+            setSelectedKeys(new Set())
+          }}
         />
       )}
 
