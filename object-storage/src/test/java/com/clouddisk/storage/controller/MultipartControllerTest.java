@@ -1,7 +1,6 @@
 package com.clouddisk.storage.controller;
 
 import com.clouddisk.common.exception.GlobalExceptionHandler;
-import com.clouddisk.storage.dto.CompleteMultipartUploadRequest;
 import com.clouddisk.storage.dto.UploadInitResponse;
 import com.clouddisk.storage.service.MultipartUploadService;
 import org.junit.jupiter.api.BeforeEach;
