@@ -23,40 +23,40 @@
 
 ### 硬件要求
 
-| 项目     | 最低配置 | 推荐配置 |
-|----------|----------|----------|
-| 内存     | 8GB      | 16GB     |
-| 磁盘     | 20GB     | 50GB+    |
-| CPU      | 2 核     | 4 核     |
+| 项目 | 最低配置 | 推荐配置 |
+| ---- | -------- | -------- |
+| 内存 | 8GB      | 16GB     |
+| 磁盘 | 20GB     | 50GB+    |
+| CPU  | 2 核     | 4 核     |
 
 所有组件通过 Docker Compose 编排，各容器内存限制如下：
 
-| 服务              | 内存限制 |
-|-------------------|----------|
-| MySQL (master)    | 512M     |
-| MySQL (slave)     | 512M     |
-| Redis Cluster     | 192M ×6  |
-| RabbitMQ          | 320M     |
-| MinIO             | 320M     |
-| Nacos             | 448M     |
-| Sentinel          | 256M     |
-| XXL-Job           | 320M     |
-| Gateway           | 768M     |
-| object-storage    | 512M     |
-| object-metadata   | 512M     |
-| **合计**          | ~5.6GB   |
+| 服务            | 内存限制 |
+| --------------- | -------- |
+| MySQL (master)  | 512M     |
+| MySQL (slave)   | 512M     |
+| Redis Cluster   | 192M ×6 |
+| RabbitMQ        | 320M     |
+| MinIO           | 320M     |
+| Nacos           | 448M     |
+| Sentinel        | 256M     |
+| XXL-Job         | 320M     |
+| Gateway         | 768M     |
+| object-storage  | 512M     |
+| object-metadata | 512M     |
+| **合计**  | ~5.6GB   |
 
 > 容器总限制约 5.6GB，宿主机还需为操作系统、Docker 运行时、日志缓存等预留空间，故推荐 16GB 内存。
 
 ### 软件要求
 
-| 软件            | 版本要求        | 说明                     |
-|-----------------|-----------------|--------------------------|
-| Docker          | 24.0+           | 容器运行时                |
-| Docker Compose  | 2.20+           | 容器编排工具              |
-| Java            | 21+             | 仅本地编译需要，运行时由容器提供 |
-| Maven           | 3.9+            | 仅本地编译需要             |
-| Git             | 2.30+           | 克隆仓库                  |
+| 软件           | 版本要求 | 说明                             |
+| -------------- | -------- | -------------------------------- |
+| Docker         | 24.0+    | 容器运行时                       |
+| Docker Compose | 2.20+    | 容器编排工具                     |
+| Java           | 21+      | 仅本地编译需要，运行时由容器提供 |
+| Maven          | 3.9+     | 仅本地编译需要                   |
+| Git            | 2.30+    | 克隆仓库                         |
 
 ---
 
@@ -126,14 +126,14 @@ pnpm build   # 生产构建到 dist/
 
 访问以下管理控制台确认服务正常运行：
 
-| 控制台            | 地址                                     | 默认凭证                    |
-|-------------------|------------------------------------------|-----------------------------|
-| Admin UI          | http://localhost:5173                    | 需先通过 API 获取 Token     |
-| Nacos 注册中心    | http://localhost:38848/nacos             | nacos / nacos               |
-| MinIO 管理控制台  | http://localhost:39001                   | minioadmin / minioadmin     |
-| RabbitMQ 管理界面 | http://localhost:45672                   | admin / admin123            |
-| Sentinel 仪表盘   | http://localhost:38858                   | sentinel / sentinel         |
-| XXL-Job 调度中心  | http://localhost:39080/xxl-job-admin     | admin / 123456              |
+| 控制台            | 地址                                 | 默认凭证                |
+| ----------------- | ------------------------------------ | ----------------------- |
+| Admin UI          | http://localhost:5173                | admin/123456            |
+| Nacos 注册中心    | http://localhost:38848/nacos         | nacos / nacos           |
+| MinIO 管理控制台  | http://localhost:39001               | minioadmin / minioadmin |
+| RabbitMQ 管理界面 | http://localhost:45672               | admin / admin123        |
+| Sentinel 仪表盘   | http://localhost:38858               | sentinel / sentinel     |
+| XXL-Job 调度中心  | http://localhost:39080/xxl-job-admin | admin / 123456          |
 
 ### 2.7 停止与清理
 
@@ -161,41 +161,41 @@ docker compose down -v
 
 所有端口在默认值基础上 **偏移 +30000** 以避免与本地已有服务冲突。
 
-| 服务                    | 映射端口 | 容器内端口 | 说明                    |
-|-------------------------|----------|------------|-------------------------|
-| Admin UI（管理后台）    | 5173     | —          | React 开发服务器 (dev)  |
-| Gateway（API 网关）     | 38080    | 38080      | 统一入口，路由转发 + CORS |
-| object-storage（数据面）| 38081    | 38081      | 上传/下载/分片/MinIO 操作 |
-| object-metadata（控制面）| 38082   | 38082      | Bucket/元数据/回收站/分享 |
-| MySQL (master)          | 33306    | 3306       | 元数据库（读写）         |
-| MySQL (slave)           | 33307    | 3306       | 元数据库（只读）         |
-| Redis Cluster (6 节点)  | 37000-37005 | 6379    | 缓存/秒传/分片状态       |
-| RabbitMQ (AMQP)         | 35672    | 5672       | 消息代理                |
-| RabbitMQ (管理界面)     | 45672    | 15672      | 管理控制台              |
-| MinIO (API)             | 39000    | 9000       | S3 兼容对象存储引擎      |
-| MinIO (控制台)          | 39001    | 9001       | MinIO 管理界面          |
-| Nacos (服务发现)        | 38848    | 8848       | 注册配置中心            |
-| Nacos (gRPC)            | 39848    | 9848       | Nacos gRPC 通信端口      |
-| Sentinel Dashboard      | 38858    | 8858       | 流控熔断仪表盘           |
-| XXL-Job 调度中心        | 39080    | 39080      | 分布式定时任务调度中心   |
+| 服务                      | 映射端口    | 容器内端口 | 说明                      |
+| ------------------------- | ----------- | ---------- | ------------------------- |
+| Admin UI（管理后台）      | 5173        | —         | React 开发服务器 (dev)    |
+| Gateway（API 网关）       | 38080       | 38080      | 统一入口，路由转发 + CORS |
+| object-storage（数据面）  | 38081       | 38081      | 上传/下载/分片/MinIO 操作 |
+| object-metadata（控制面） | 38082       | 38082      | Bucket/元数据/回收站/分享 |
+| MySQL (master)            | 33306       | 3306       | 元数据库（读写）          |
+| MySQL (slave)             | 33307       | 3306       | 元数据库（只读）          |
+| Redis Cluster (6 节点)    | 37000-37005 | 6379       | 缓存/秒传/分片状态        |
+| RabbitMQ (AMQP)           | 35672       | 5672       | 消息代理                  |
+| RabbitMQ (管理界面)       | 45672       | 15672      | 管理控制台                |
+| MinIO (API)               | 39000       | 9000       | S3 兼容对象存储引擎       |
+| MinIO (控制台)            | 39001       | 9001       | MinIO 管理界面            |
+| Nacos (服务发现)          | 38848       | 8848       | 注册配置中心              |
+| Nacos (gRPC)              | 39848       | 9848       | Nacos gRPC 通信端口       |
+| Sentinel Dashboard        | 38858       | 8858       | 流控熔断仪表盘            |
+| XXL-Job 调度中心          | 39080       | 39080      | 分布式定时任务调度中心    |
 
 ### 路由规则
 
 Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 
-| 路由规则                                      | 鉴权      | 目标服务            |
-|-----------------------------------------------|-----------|---------------------|
-| `POST /login`, `POST /register`               | 公开      | object-metadata     |
-| `POST /logout`, `GET /me`                     | JWT       | object-metadata     |
-| `GET /` (listBuckets)                         | JWT       | object-metadata     |
-| `/api/**`                                     | JWT       | object-metadata     |
-| `/admin/**`                                   | JWT       | object-metadata     |
-| `/share/**`                                   | 公开      | object-metadata     |
-| `PUT/DELETE/HEAD /{bucket}`                   | JWT       | object-metadata     |
-| `GET /{bucket}?list-type=2`                   | JWT       | object-metadata     |
-| 含 `uploads`/`uploadId`/`partNumber` 参数的对象路径 | JWT   | object-storage      |
-| `GET/HEAD /{bucket}/{*objectKey}`             | JWT       | object-storage      |
-| `PUT/DELETE/POST /{bucket}/{*objectKey}`      | JWT       | object-storage      |
+| 路由规则                                                  | 鉴权 | 目标服务        |
+| --------------------------------------------------------- | ---- | --------------- |
+| `POST /login`                                           | 公开 | object-metadata |
+| `POST /logout`, `GET /me`                             | JWT  | object-metadata |
+| `GET /` (listBuckets)                                   | JWT  | object-metadata |
+| `/api/**`                                               | JWT  | object-metadata |
+| `/admin/**`                                             | JWT  | object-metadata |
+| `/share/**`                                             | 公开 | object-metadata |
+| `PUT/DELETE/HEAD /{bucket}`                             | JWT  | object-metadata |
+| `GET /{bucket}?list-type=2`                             | JWT  | object-metadata |
+| 含 `uploads`/`uploadId`/`partNumber` 参数的对象路径 | JWT  | object-storage  |
+| `GET/HEAD /{bucket}/{*objectKey}`                       | JWT  | object-storage  |
+| `PUT/DELETE/POST /{bucket}/{*objectKey}`                | JWT  | object-storage  |
 
 > **鉴权说明**：Gateway AuthFilter 放行 `/login`、`/register`、`/logout`、`/health`、`/share/**`、`/actuator/**`。其余路径需携带 `Authorization: Bearer <token>` 请求头。
 
@@ -209,60 +209,60 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 
 #### Gateway (gateway/src/main/resources/application.yml)
 
-| 环境变量             | 默认值                | 说明                        |
-|----------------------|-----------------------|-----------------------------|
-| `NACOS_SERVER`       | `localhost:38848`     | Nacos 服务端地址             |
-| `SENTINEL_DASHBOARD` | `localhost:38858`     | Sentinel 控制台地址          |
+| 环境变量               | 默认值              | 说明                |
+| ---------------------- | ------------------- | ------------------- |
+| `NACOS_SERVER`       | `localhost:38848` | Nacos 服务端地址    |
+| `SENTINEL_DASHBOARD` | `localhost:38858` | Sentinel 控制台地址 |
 
 #### object-storage
 
-| 环境变量               | 默认值                        | 说明                            |
-|------------------------|-------------------------------|---------------------------------|
-| `NACOS_SERVER`         | `localhost:38848`             | Nacos 服务端地址                 |
-| `SENTINEL_DASHBOARD`   | `localhost:38858`             | Sentinel 控制台地址              |
-| `MYSQL_HOST`           | `localhost`                   | MySQL 主库主机地址               |
-| `MYSQL_PORT`           | `33306`                       | MySQL 主库端口                   |
-| `MYSQL_SLAVE_HOST`     | `localhost`                   | MySQL 从库主机地址               |
-| `MYSQL_SLAVE_PORT`     | `33307`                       | MySQL 从库端口                   |
-| `MYSQL_USER`           | `root`                        | MySQL 用户名                     |
-| `MYSQL_PASSWORD`       | `root123`                     | MySQL 密码                       |
-| `RABBITMQ_HOST`        | `localhost`                   | RabbitMQ 主机地址                 |
-| `RABBITMQ_PORT`        | `35672`                       | RabbitMQ AMQP 端口               |
-| `RABBITMQ_USER`        | `admin`                       | RabbitMQ 用户名                   |
-| `RABBITMQ_PASSWORD`    | `admin123`                    | RabbitMQ 密码                     |
-| `REDIS_CLUSTER_NODES`  | `localhost:37000,...,37005`   | Redis Cluster 6 节点地址          |
-| `MINIO_ENDPOINT`       | `http://localhost:39000`      | MinIO 服务端点地址                |
-| `MINIO_PUBLIC_ENDPOINT` | `http://localhost:39000`    | 预签名 URL 公开端点（需客户端可达）  |
-| `STORAGE_LOCAL_PATH`   | `./data`                      | 本地存储后端基础路径              |
-| `OSS_ENDPOINT`         | `oss-cn-hangzhou.aliyuncs.com` | OSS 端点地址                     |
-| `OSS_ACCESS_KEY_ID`    | —                              | OSS AccessKey ID（留空禁用）       |
-| `OSS_ACCESS_KEY_SECRET`| —                              | OSS AccessKey Secret（留空禁用）   |
-| `XXL_JOB_ADMIN`        | `http://localhost:39080/xxl-job-admin` | XXL-Job Admin 地址         |
-| `XXL_JOB_TOKEN`        | `cloud-disk-token`             | XXL-Job 访问 Token               |
-| `XXL_JOB_APPNAME`      | `object-storage`               | XXL-Job 执行器名称               |
-| `XXL_JOB_EXECUTOR_PORT`| `38091`                        | XXL-Job 执行器端口               |
+| 环境变量                  | 默认值                                   | 说明                                |
+| ------------------------- | ---------------------------------------- | ----------------------------------- |
+| `NACOS_SERVER`          | `localhost:38848`                      | Nacos 服务端地址                    |
+| `SENTINEL_DASHBOARD`    | `localhost:38858`                      | Sentinel 控制台地址                 |
+| `MYSQL_HOST`            | `localhost`                            | MySQL 主库主机地址                  |
+| `MYSQL_PORT`            | `33306`                                | MySQL 主库端口                      |
+| `MYSQL_SLAVE_HOST`      | `localhost`                            | MySQL 从库主机地址                  |
+| `MYSQL_SLAVE_PORT`      | `33307`                                | MySQL 从库端口                      |
+| `MYSQL_USER`            | `root`                                 | MySQL 用户名                        |
+| `MYSQL_PASSWORD`        | `root123`                              | MySQL 密码                          |
+| `RABBITMQ_HOST`         | `localhost`                            | RabbitMQ 主机地址                   |
+| `RABBITMQ_PORT`         | `35672`                                | RabbitMQ AMQP 端口                  |
+| `RABBITMQ_USER`         | `admin`                                | RabbitMQ 用户名                     |
+| `RABBITMQ_PASSWORD`     | `admin123`                             | RabbitMQ 密码                       |
+| `REDIS_CLUSTER_NODES`   | `localhost:37000,...,37005`            | Redis Cluster 6 节点地址            |
+| `MINIO_ENDPOINT`        | `http://localhost:39000`               | MinIO 服务端点地址                  |
+| `MINIO_PUBLIC_ENDPOINT` | `http://localhost:39000`               | 预签名 URL 公开端点（需客户端可达） |
+| `STORAGE_LOCAL_PATH`    | `./data`                               | 本地存储后端基础路径                |
+| `OSS_ENDPOINT`          | `oss-cn-hangzhou.aliyuncs.com`         | OSS 端点地址                        |
+| `OSS_ACCESS_KEY_ID`     | —                                       | OSS AccessKey ID（留空禁用）        |
+| `OSS_ACCESS_KEY_SECRET` | —                                       | OSS AccessKey Secret（留空禁用）    |
+| `XXL_JOB_ADMIN`         | `http://localhost:39080/xxl-job-admin` | XXL-Job Admin 地址                  |
+| `XXL_JOB_TOKEN`         | `cloud-disk-token`                     | XXL-Job 访问 Token                  |
+| `XXL_JOB_APPNAME`       | `object-storage`                       | XXL-Job 执行器名称                  |
+| `XXL_JOB_EXECUTOR_PORT` | `38091`                                | XXL-Job 执行器端口                  |
 
 #### object-metadata
 
-| 环境变量               | 默认值                        | 说明                            |
-|------------------------|-------------------------------|---------------------------------|
-| `NACOS_SERVER`         | `localhost:38848`             | Nacos 服务端地址                 |
-| `SENTINEL_DASHBOARD`   | `localhost:38858`             | Sentinel 控制台地址              |
-| `MYSQL_HOST`           | `localhost`                   | MySQL 主库主机地址               |
-| `MYSQL_PORT`           | `33306`                       | MySQL 主库端口                   |
-| `MYSQL_SLAVE_HOST`     | `localhost`                   | MySQL 从库主机地址               |
-| `MYSQL_SLAVE_PORT`     | `33307`                       | MySQL 从库端口                   |
-| `MYSQL_USER`           | `root`                        | MySQL 用户名                     |
-| `MYSQL_PASSWORD`       | `root123`                     | MySQL 密码                       |
-| `RABBITMQ_HOST`        | `localhost`                   | RabbitMQ 主机地址                 |
-| `RABBITMQ_PORT`        | `35672`                       | RabbitMQ AMQP 端口               |
-| `RABBITMQ_USER`        | `admin`                       | RabbitMQ 用户名                   |
-| `RABBITMQ_PASSWORD`    | `admin123`                    | RabbitMQ 密码                     |
-| `REDIS_CLUSTER_NODES`  | `localhost:37000,...,37005`   | Redis Cluster 6 节点地址          |
-| `XXL_JOB_ADMIN`        | `http://localhost:39080/xxl-job-admin` | XXL-Job Admin 地址         |
-| `XXL_JOB_TOKEN`        | `cloud-disk-token`             | XXL-Job 访问 Token               |
-| `XXL_JOB_APPNAME`      | `object-metadata`               | XXL-Job 执行器名称               |
-| `XXL_JOB_EXECUTOR_PORT`| `38092`                        | XXL-Job 执行器端口               |
+| 环境变量                  | 默认值                                   | 说明                     |
+| ------------------------- | ---------------------------------------- | ------------------------ |
+| `NACOS_SERVER`          | `localhost:38848`                      | Nacos 服务端地址         |
+| `SENTINEL_DASHBOARD`    | `localhost:38858`                      | Sentinel 控制台地址      |
+| `MYSQL_HOST`            | `localhost`                            | MySQL 主库主机地址       |
+| `MYSQL_PORT`            | `33306`                                | MySQL 主库端口           |
+| `MYSQL_SLAVE_HOST`      | `localhost`                            | MySQL 从库主机地址       |
+| `MYSQL_SLAVE_PORT`      | `33307`                                | MySQL 从库端口           |
+| `MYSQL_USER`            | `root`                                 | MySQL 用户名             |
+| `MYSQL_PASSWORD`        | `root123`                              | MySQL 密码               |
+| `RABBITMQ_HOST`         | `localhost`                            | RabbitMQ 主机地址        |
+| `RABBITMQ_PORT`         | `35672`                                | RabbitMQ AMQP 端口       |
+| `RABBITMQ_USER`         | `admin`                                | RabbitMQ 用户名          |
+| `RABBITMQ_PASSWORD`     | `admin123`                             | RabbitMQ 密码            |
+| `REDIS_CLUSTER_NODES`   | `localhost:37000,...,37005`            | Redis Cluster 6 节点地址 |
+| `XXL_JOB_ADMIN`         | `http://localhost:39080/xxl-job-admin` | XXL-Job Admin 地址       |
+| `XXL_JOB_TOKEN`         | `cloud-disk-token`                     | XXL-Job 访问 Token       |
+| `XXL_JOB_APPNAME`       | `object-metadata`                      | XXL-Job 执行器名称       |
+| `XXL_JOB_EXECUTOR_PORT` | `38092`                                | XXL-Job 执行器端口       |
 
 ### 4.2 如何修改密码
 
@@ -387,11 +387,11 @@ OSS 后端需配置 `OSS_ACCESS_KEY_ID` 和 `OSS_ACCESS_KEY_SECRET` 环境变量
 
 object-storage 和 object-metadata 提供 Spring Boot Actuator 健康端点。Gateway 未引入 Actuator，使用登录接口验证。
 
-| 服务              | 健康检查地址                                   |
-|-------------------|-----------------------------------------------|
-| Gateway           | `POST http://localhost:38080/login` (验证可用) |
-| object-storage    | http://localhost:38081/actuator/health         |
-| object-metadata   | http://localhost:38082/actuator/health         |
+| 服务            | 健康检查地址                                     |
+| --------------- | ------------------------------------------------ |
+| Gateway         | `POST http://localhost:38080/login` (验证可用) |
+| object-storage  | http://localhost:38081/actuator/health           |
+| object-metadata | http://localhost:38082/actuator/health           |
 
 Gateway 验证示例：
 
@@ -407,13 +407,13 @@ curl -s -w "\nHTTP:%{http_code}" -X POST http://localhost:38080/login \
 
 `docker-compose.yml` 已为基础设施服务配置内置健康检查：
 
-| 服务     | 检查命令                                        | 间隔 | 超时 | 重试 |
-|----------|------------------------------------------------|------|------|------|
-| MySQL    | `mysqladmin ping -h localhost`                 | 10s  | 5s   | 5    |
-| Redis    | `redis-cli -p 6379 ping`                       | 10s  | 5s   | 5    |
-| RabbitMQ | `rabbitmq-diagnostics ping`                    | 10s  | 5s   | 5    |
-| MinIO    | `curl -f http://localhost:9000/minio/health/live` | 10s | 5s   | 5    |
-| Nacos    | `curl -f http://localhost:8848/nacos/v1/console/health/readiness` | 10s | 5s | 5 |
+| 服务     | 检查命令                                                            | 间隔 | 超时 | 重试 |
+| -------- | ------------------------------------------------------------------- | ---- | ---- | ---- |
+| MySQL    | `mysqladmin ping -h localhost`                                    | 10s  | 5s   | 5    |
+| Redis    | `redis-cli -p 6379 ping`                                          | 10s  | 5s   | 5    |
+| RabbitMQ | `rabbitmq-diagnostics ping`                                       | 10s  | 5s   | 5    |
+| MinIO    | `curl -f http://localhost:9000/minio/health/live`                 | 10s  | 5s   | 5    |
+| Nacos    | `curl -f http://localhost:8848/nacos/v1/console/health/readiness` | 10s  | 5s   | 5    |
 
 `depends_on` 条件确保启动顺序：MySQL healthy → MySQL replication init 完成 + Nacos healthy + Redis Cluster init 完成 → 业务服务启动。
 
@@ -517,10 +517,10 @@ curl http://localhost:38080/ \
 
 **查询参数：**
 
-| 参数       | 必填 | 默认值 | 说明         |
-|------------|------|--------|--------------|
-| `pageNum`  | 否   | `1`    | 页码         |
-| `pageSize` | 否   | `20`   | 每页条数     |
+| 参数         | 必填 | 默认值 | 说明     |
+| ------------ | ---- | ------ | -------- |
+| `pageNum`  | 否   | `1`  | 页码     |
+| `pageSize` | 否   | `20` | 每页条数 |
 
 **响应：**
 
@@ -574,6 +574,7 @@ curl -I http://localhost:38080/my-bucket \
 ```
 
 **响应：**
+
 - `200 OK` — Bucket 存在
 - `404 Not Found` — Bucket 不存在
 
@@ -589,12 +590,12 @@ PUT /{bucket}/{*objectKey}
 
 **请求头：**
 
-| 请求头               | 必填 | 说明                            |
-|----------------------|------|---------------------------------|
-| `Content-Type`       | 否   | 对象 MIME 类型（默认 `application/octet-stream`） |
-| `Content-Length`     | 是   | 对象大小（字节）                 |
-| `x-cloud-disk-md5`   | 否   | 文件 MD5 值，用于秒传判断         |
-| `X-User-Id`           | 否   | 用户 ID                         |
+| 请求头               | 必填 | 说明                                                |
+| -------------------- | ---- | --------------------------------------------------- |
+| `Content-Type`     | 否   | 对象 MIME 类型（默认 `application/octet-stream`） |
+| `Content-Length`   | 是   | 对象大小（字节）                                    |
+| `x-cloud-disk-md5` | 否   | 文件 MD5 值，用于秒传判断                           |
+| `X-User-Id`        | 否   | 用户 ID                                             |
 
 **请求示例——普通上传：**
 
@@ -843,10 +844,10 @@ curl -X POST "http://localhost:38080/my-bucket/large-file.iso?uploads" \
 PUT /{bucket}/{*objectKey}?partNumber={N}&uploadId={uploadId}
 ```
 
-| 参数         | 说明                        |
-|-------------|-----------------------------|
-| `partNumber` | 分片编号（从 1 开始）         |
-| `uploadId`   | 初始化时返回的上传 ID         |
+| 参数           | 说明                  |
+| -------------- | --------------------- |
+| `partNumber` | 分片编号（从 1 开始） |
+| `uploadId`   | 初始化时返回的上传 ID |
 
 **请求示例：**
 
@@ -985,13 +986,13 @@ GET /{bucket}?list-type=2
 
 **查询参数：**
 
-| 参数                | 必填 | 默认值   | 说明                             |
-|---------------------|------|----------|----------------------------------|
-| `list-type`         | 是   | —        | 必须为 `2`                       |
-| `prefix`            | 否   | —        | 对象键前缀过滤                    |
-| `delimiter`         | 否   | —        | 分隔符，用于模拟目录层次           |
-| `max-keys`          | 否   | `1000`   | 最大返回对象数                    |
-| `continuation-token`| 否   | —        | 分页续传 Token                   |
+| 参数                   | 必填 | 默认值   | 说明                     |
+| ---------------------- | ---- | -------- | ------------------------ |
+| `list-type`          | 是   | —       | 必须为 `2`             |
+| `prefix`             | 否   | —       | 对象键前缀过滤           |
+| `delimiter`          | 否   | —       | 分隔符，用于模拟目录层次 |
+| `max-keys`           | 否   | `1000` | 最大返回对象数           |
+| `continuation-token` | 否   | —       | 分页续传 Token           |
 
 **请求示例——列举所有对象：**
 
@@ -1065,13 +1066,13 @@ POST /admin/share
 }
 ```
 
-| 字段            | 必填 | 说明                         |
-|-----------------|------|------------------------------|
-| `bucketName`    | 是   | Bucket 名称                  |
-| `objectKeys`    | 是   | 分享的对象键列表              |
-| `password`      | 否   | 访问密码（留空则无密码）       |
-| `expireMinutes` | 否   | 有效期（分钟），默认 1440（1 天）|
-| `maxDownloads`  | 否   | 最大下载次数，默认无限制        |
+| 字段              | 必填 | 说明                              |
+| ----------------- | ---- | --------------------------------- |
+| `bucketName`    | 是   | Bucket 名称                       |
+| `objectKeys`    | 是   | 分享的对象键列表                  |
+| `password`      | 否   | 访问密码（留空则无密码）          |
+| `expireMinutes` | 否   | 有效期（分钟），默认 1440（1 天） |
+| `maxDownloads`  | 否   | 最大下载次数，默认无限制          |
 
 **请求示例：**
 
@@ -1117,8 +1118,8 @@ POST /share/{token}/verify
 }
 ```
 
-| 字段       | 必填 | 说明                     |
-|------------|------|--------------------------|
+| 字段         | 必填 | 说明                           |
+| ------------ | ---- | ------------------------------ |
 | `password` | 否   | 创建时设置的口令，无密码可不传 |
 
 **请求示例：**
@@ -1149,10 +1150,10 @@ curl -X POST http://localhost:38080/share/a1b2c3d4-e5f6-7890-abcd-ef1234567890/v
 GET /admin/shares?pageNum={pageNum}&pageSize={pageSize}
 ```
 
-| 参数       | 必填 | 默认值 | 说明     |
-|------------|------|--------|----------|
-| `pageNum`  | 否   | `1`    | 页码     |
-| `pageSize` | 否   | `20`   | 每页条数 |
+| 参数         | 必填 | 默认值 | 说明     |
+| ------------ | ---- | ------ | -------- |
+| `pageNum`  | 否   | `1`  | 页码     |
+| `pageSize` | 否   | `20` | 每页条数 |
 
 **请求示例：**
 
@@ -1220,11 +1221,11 @@ curl -X POST http://localhost:38080/admin/share/1/revoke \
 GET /admin/recycle?bucketId={bucketId}&pageNum={pageNum}&pageSize={pageSize}
 ```
 
-| 参数       | 必填 | 默认值 | 说明                         |
-|------------|------|--------|------------------------------|
-| `bucketId` | 否   | —      | 按 Bucket 过滤（留空查询所有） |
-| `pageNum`  | 否   | `1`    | 页码                         |
-| `pageSize` | 否   | `20`   | 每页条数                     |
+| 参数         | 必填 | 默认值 | 说明                           |
+| ------------ | ---- | ------ | ------------------------------ |
+| `bucketId` | 否   | —     | 按 Bucket 过滤（留空查询所有） |
+| `pageNum`  | 否   | `1`  | 页码                           |
+| `pageSize` | 否   | `20` | 每页条数                       |
 
 **请求示例：**
 
@@ -1293,10 +1294,10 @@ POST /{bucket}/{*objectKey}?presigned-url
 
 **查询参数：**
 
-| 参数     | 必填 | 默认值  | 说明                                        |
-|----------|------|---------|---------------------------------------------|
-| `method` | 否   | `GET`   | HTTP 方法：`GET`（下载）或 `PUT`（上传）       |
-| `expiry`  | 否   | `3600`  | 有效期（秒），范围 1–604800（7 天）            |
+| 参数       | 必填 | 默认值   | 说明                                         |
+| ---------- | ---- | -------- | -------------------------------------------- |
+| `method` | 否   | `GET`  | HTTP 方法：`GET`（下载）或 `PUT`（上传） |
+| `expiry` | 否   | `3600` | 有效期（秒），范围 1–604800（7 天）         |
 
 **请求示例——生成下载链接：**
 
@@ -1337,11 +1338,11 @@ curl "http://host.docker.internal:39000/my-bucket/report.pdf?X-Amz-Algorithm=...
 
 **错误响应：**
 
-| 场景 | HTTP 状态码 |
-|------|:----------:|
-| method 不是 GET 或 PUT | 400 |
-| expiry 不在 1–604800 范围 | 400 |
-| 本地存储或 OSS 后端 | 501 |
+| 场景                       | HTTP 状态码 |
+| -------------------------- | :---------: |
+| method 不是 GET 或 PUT     |     400     |
+| expiry 不在 1–604800 范围 |     400     |
+| 本地存储或 OSS 后端        |     501     |
 
 > **实现原理**：使用独立的 `presignMinioClient`（配置为 `minio.public-endpoint`）生成预签名 URL，确保签名中的 Host 头与客户端请求的 Host 一致。Docker 环境中通过 `host.docker.internal:host-gateway`（`extra_hosts`）使容器内可解析宿主机地址。
 
@@ -1375,11 +1376,11 @@ docker compose logs object-storage > logs/object-storage.log
 
 各模块默认日志级别：
 
-| 模块              | 日志级别        |
-|-------------------|----------------|
-| `com.clouddisk`   | DEBUG          |
-| `io.minio`        | WARN           |
-| `org.springframework.cloud.gateway` | INFO |
+| 模块                                  | 日志级别 |
+| ------------------------------------- | -------- |
+| `com.clouddisk`                     | DEBUG    |
+| `io.minio`                          | WARN     |
+| `org.springframework.cloud.gateway` | INFO     |
 
 可通过环境变量或 `application.yml` 临时调整日志级别：
 
@@ -1552,6 +1553,7 @@ docker exec -it cloud-disk-mysql mysql -u root -proot123 cloud_disk < /tmp/init.
 **原因**：ShardingSphere 读写分离（写 master + 读 slave round_robin），复制未运行导致读操作从空 slave 返回空结果。
 
 **诊断**：
+
 ```bash
 # 检查复制状态（期望 IO/SQL 都为 Yes）
 docker exec cloud-disk-mysql-slave mysql -uroot -proot123 \
@@ -1565,6 +1567,7 @@ docker exec cloud-disk-mysql-slave mysql -uroot -proot123 \
 ```
 
 **修复**：
+
 ```bash
 # 复制从未配置（SHOW REPLICA STATUS 返回空）
 docker compose run --rm mysql-replication-init
@@ -1601,9 +1604,7 @@ docker compose ps nacos
 ```
 
 2. 访问 Nacos 控制台：http://localhost:38848/nacos
-
 3. 检查服务列表是否包含 `object-storage` 和 `object-metadata`。
-
 4. 从服务容器内部测试 Nacos 连通性：
 
 ```bash
@@ -1642,29 +1643,29 @@ spring:
 
 ## S3 兼容性速查表
 
-| 功能                      | 支持 | 说明                    |
-|---------------------------|:----:|-------------------------|
-| PUT Bucket                | Y    | 创建 Bucket             |
-| DELETE Bucket             | Y    | 删除空 Bucket           |
-| HEAD Bucket               | Y    | 检测 Bucket 是否存在     |
-| GET Bucket (ListObjectsV2)| Y    | 列举对象，XML 格式       |
-| PUT Object                | Y    | 上传对象，支持秒传       |
-| GET Object                | Y    | 默认 302 跳转预签名 URL；不支持时回退代理 |
-| HEAD Object               | Y    | 获取对象元数据           |
-| DELETE Object             | Y    | 软删除（移入回收站）     |
-| DELETE Multiple Objects   | Y    | 批量删除（XML 格式请求体）|
-| CopyObject                | Y    | 同 Bucket 内复制         |
-| Multipart Upload (Init)   | Y    | 初始化分片上传           |
-| Multipart Upload (Part)   | Y    | 上传分片                 |
-| Multipart Upload (Complete)| Y   | 完成分片上传             |
-| Multipart Upload (Abort)  | Y    | 取消分片上传             |
-| List Parts                | Y    | 列举已上传分片           |
-| Pre-signed URL            | Y    | 通过 MinIO SDK 原生支持   |
-| Bucket Policy             | N    | 暂不支持                 |
-| Object Lock / WORM        | N    | 暂不支持                 |
-| Versioning                | N    | 暂不支持（使用软删除替代）  |
-| Server-Side Encryption    | N    | 暂不支持                 |
-| CORS                      | Y    | Gateway 层配置           |
+| 功能                        | 支持 | 说明                                      |
+| --------------------------- | :--: | ----------------------------------------- |
+| PUT Bucket                  |  Y  | 创建 Bucket                               |
+| DELETE Bucket               |  Y  | 删除空 Bucket                             |
+| HEAD Bucket                 |  Y  | 检测 Bucket 是否存在                      |
+| GET Bucket (ListObjectsV2)  |  Y  | 列举对象，XML 格式                        |
+| PUT Object                  |  Y  | 上传对象，支持秒传                        |
+| GET Object                  |  Y  | 默认 302 跳转预签名 URL；不支持时回退代理 |
+| HEAD Object                 |  Y  | 获取对象元数据                            |
+| DELETE Object               |  Y  | 软删除（移入回收站）                      |
+| DELETE Multiple Objects     |  Y  | 批量删除（XML 格式请求体）                |
+| CopyObject                  |  Y  | 同 Bucket 内复制                          |
+| Multipart Upload (Init)     |  Y  | 初始化分片上传                            |
+| Multipart Upload (Part)     |  Y  | 上传分片                                  |
+| Multipart Upload (Complete) |  Y  | 完成分片上传                              |
+| Multipart Upload (Abort)    |  Y  | 取消分片上传                              |
+| List Parts                  |  Y  | 列举已上传分片                            |
+| Pre-signed URL              |  Y  | 通过 MinIO SDK 原生支持                   |
+| Bucket Policy               |  N  | 暂不支持                                  |
+| Object Lock / WORM          |  N  | 暂不支持                                  |
+| Versioning                  |  N  | 暂不支持（使用软删除替代）                |
+| Server-Side Encryption      |  N  | 暂不支持                                  |
+| CORS                        |  Y  | Gateway 层配置                            |
 
 ---
 

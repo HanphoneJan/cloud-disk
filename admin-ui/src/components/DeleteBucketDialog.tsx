@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { deleteBucket } from '@/api/buckets'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,7 @@ export default function DeleteBucketDialog({ bucketName, onClose, onDeleted }: D
       onClose()
     },
     onError: (err: Error) => {
-      alert(err.message || t('error.deleteFailed'))
+      toast.error(err.message || t('error.deleteFailed'))
     },
   })
 

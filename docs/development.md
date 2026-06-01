@@ -829,15 +829,6 @@ TOKEN=$(curl -s -X POST http://localhost:38080/login \
 echo "Token: $TOKEN"
 ```
 
-如果暂无登录接口，可以使用以下方式生成一个测试 Token（JWT）：
-
-```bash
-# 生成一个简单的测试 Token（使用 jwt-cli 或在线工具）
-# Header: {"alg":"HS256"}
-# Payload: {"sub":"1","name":"admin","iat":1516239022}
-# Secret: cloud-disk-jwt-secret-key-2026-must-be-256-bits!!
-TOKEN="<手动生成的 Token>"
-```
 
 ### 7.3 Bucket 管理 API
 
