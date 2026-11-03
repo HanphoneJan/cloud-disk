@@ -967,14 +967,14 @@ curl "http://localhost:38080/my-bucket?list-type=2&max-keys=5" \
 
 | 模块 | 测试类 | 用例数 |
 |------|--------|--------|
-| object-storage | `ObjectControllerTest` | 9 (put/get/delete) |
-| object-storage | `MultipartControllerTest` | 11 (init/upload/complete/abort/list) |
+| object-storage | `ObjectControllerTest` | 16 (put/get/head/delete/copy/presign) |
+| object-storage | `MultipartControllerTest` | 10 (init/upload/complete/abort/list) |
 | object-metadata | `AuthControllerTest` | 9 (login/me/logout) |
 | object-metadata | `BucketControllerTest` | 8 (create/list/delete/listObjectsJson) |
 | object-metadata | `ShareControllerTest` | 7 (create/list/revoke/getFiles) |
 | object-metadata | `RecycleControllerTest` | 7 (list/restore/permanentDelete/empty) |
 
-测试使用 MockMvc standalone setup，mock Service 层依赖，不启动完整 Spring 上下文。
+合计 57 个 `@Test`。测试使用 MockMvc standalone setup，mock Service 层依赖，不启动完整 Spring 上下文。
 
 后续可补充：
 - **Spring Boot Test** + `@WebMvcTest` — Controller 层集成测试

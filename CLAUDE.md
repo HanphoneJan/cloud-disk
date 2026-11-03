@@ -46,7 +46,7 @@ Redis 6节点 (healthy) ──→ Redis Cluster init (exit 0) ──→ gateway
 
 业务服务在 **Nacos healthy + Redis Cluster init 成功 + MySQL 主从复制 init 成功** 之后才会启动。
 
-> **ShardingSphere 读写分离依赖主从复制**：gateway、object-storage、object-metadata 都配置了读写分离（写 master + 读 slave round-robin）。如果复制未初始化或已断开，**写入会成功但读取返回旧数据或空结果**（现象：创建/登录成功但 list/head 返回 404 或空数据）。
+> **ShardingSphere 读写分离依赖主从复制**：object-storage、object-metadata 配置了读写分离（写 master + 读 slave round-robin）；gateway 不连 MySQL，但它也挂着复制初始化条件。如果复制未初始化或已断开，**写入会成功但读取返回旧数据或空结果**（现象：创建/登录成功但 list/head 返回 404 或空数据）。
 
 ### 重启操作（按场景选择）
 
@@ -203,7 +203,7 @@ Client → Gateway (38080) → object-storage (38081)  [data plane: upload/downl
 
 **UUID v7** — Multipart upload IDs are time-ordered UUID v7, avoiding B+tree index page splits.
 
-**Soft delete** — Object states: `NORMAL → RECYCLED → DELETED` (30-day recycle bin). `RecycleServiceImpl.cleanExpiredObjects()` runs daily at 3am (XXL-Job `recycleCleanupHandler`), marks expired RECYCLED objects as DELETED, physically removes files from MinIO via RestTemplate call to object-storage, then deletes DB records.
+**Soft delete** — Object states: `NORMAL → RECYCLED → DELETED` (30-day recycle record). `DeleteObject` already removes the bytes before the event marks the row RECYCLED; restore only flips `object_info.status` back to NORMAL, so the file is not restored. `RecycleServiceImpl.cleanExpiredObjects()` runs daily at 3am (XXL-Job `recycleCleanupHandler`), marks expired RECYCLED rows as DELETED, calls object-storage DELETE again, then deletes DB records.
 
 ### Redis key schema
 
@@ -211,20 +211,20 @@ All keys defined in [RedisKeyConstants](common/src/main/java/com/clouddisk/commo
 - `upload:hash:{md5}:{size}` — Instant upload cache, HotKeyUtil sharded (365-day TTL)
 - `parts:{uploadId}` — Multipart upload part state, Redis Hash (24h TTL)
 - `bucket:storage:{bucketName}` — Bucket → storage type mapping, HotKeyUtil sharded (1h TTL)
-- `buckets:list:{userId}` — Bucket list cache (cleared on create/delete)
+- `buckets:list:{userId}` — Bucket list cache (deleted on create; no reader/writer path)
 - `object:info:{bucketName}:{objectKey}` — Object metadata cache (cleared on update)
 - `jwt:blacklist:{token}` — Revoked JWT tokens (TTL = remaining token lifetime)
 
 ### Configuration
 
 - `.env` at repo root sets `JAVA_HOME` (never committed; `.env.example` is the template)
-- Each module has its own `application.yml` with `spring.profiles.active: ${ENV:dev}`
+- Each module has its own `application.yml`; there is no `spring.profiles.active` switch
 - Service discovery via Nacos; all services read `NACOS_SERVER` env var (defaults to `localhost:38848`)
 - Sentinel rules loaded from Nacos config `sentinel-rules.json` with hardcoded fallback
 
 ### Infrastructure (Docker Compose)
 
-All ports are offset +30000 from defaults. MySQL master/slave with replication init script. Redis 7 Cluster (6 nodes: 3 master + 3 replica). MinIO, RabbitMQ, Nacos, Sentinel Dashboard, XXL-Job Admin.
+Most published ports are offset +30000 from defaults (Redis starts at 37000, XXL-Job uses 39080). MySQL master/slave with replication init script. Redis 7 Cluster (6 nodes: 3 master + 3 replica). MinIO, RabbitMQ, Nacos, Sentinel Dashboard, XXL-Job Admin.
 
 Key resource allocations (from docker-compose.yml):
 - **gateway**: 768M container, JVM `-Xms256m -Xmx384m`, Netty workers=16, TCP backlog=4096
@@ -234,6 +234,6 @@ Key resource allocations (from docker-compose.yml):
 ### Database
 
 - Main schema: `sql/init.sql` — `user_info`, `bucket_info`, `object_info`, `multipart_upload`, `outbox_table`, `share_link`
-- Sharding schema: `sql/init-shard.sql` — 在 master 上创建 `cloud_disk_0` + `cloud_disk_1` 分库，通过 MySQL replication 同步到 slave。ShardingSphere 5.5 运行时配置在 `application.yml` 中：object_info 按 `bucket_id % 2` 分片，每个分片独立读写分离（主库写 + 从库读 ROUND_ROBIN），其余表共用一组读写分离
+- Sharding schema: `sql/init-shard.sql` — 在 master 上创建 `cloud_disk_0` + `cloud_disk_1` 分库，通过 MySQL replication 同步到 slave。ShardingSphere 5.5 运行时配置在 `ShardingSphereConfig` 的 Java Config 里（不在 `application.yml`）：object_info 按 `bucket_id % 2` 分片，每个分片独立读写分离（主库写 + 从库读 ROUND_ROBIN），其余表共用一组读写分离
 - MyBatis-Plus `@TableId(type = IdType.AUTO)` uses database auto-increment IDs
 - `MyMetaObjectHandler` auto-fills `createdAt`/`updatedAt` (DB: `created_at`/`updated_at`) via MyBatis-Plus

@@ -197,7 +197,7 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `GET/HEAD /{bucket}/{*objectKey}`                       | JWT  | object-storage  |
 | `PUT/DELETE/POST /{bucket}/{*objectKey}`                | JWT  | object-storage  |
 
-> **鉴权说明**：Gateway AuthFilter 放行 `/login`、`/register`、`/logout`、`/health`、`/share/**`、`/actuator/**`。其余路径需携带 `Authorization: Bearer <token>` 请求头。
+> **鉴权说明**：Gateway AuthFilter 放行 `/login`、`/register`、`/logout`、`/health`、`/share/**`、`/actuator/**`。其中 `/register`、`/health`、`/actuator/**` 没有对应端点（业务服务未引入 Actuator），放行是空转。其余路径需携带 `Authorization: Bearer <token>` 请求头。
 
 ---
 
@@ -213,6 +213,8 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | ---------------------- | ------------------- | ------------------- |
 | `NACOS_SERVER`       | `localhost:38848` | Nacos 服务端地址    |
 | `SENTINEL_DASHBOARD` | `localhost:38858` | Sentinel 控制台地址 |
+| `REDIS_CLUSTER_NODES` | `localhost:37000,...,37005` | Redis Cluster 6 节点地址（JWT 黑名单） |
+| `JWT_SECRET` | `cloud-disk-jwt-secret-key-2026-must-be-256-bits!!` | HS256 签名密钥，至少 32 字节 |
 
 #### object-storage
 
@@ -259,6 +261,7 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `RABBITMQ_USER`         | `admin`                                | RabbitMQ 用户名          |
 | `RABBITMQ_PASSWORD`     | `admin123`                             | RabbitMQ 密码            |
 | `REDIS_CLUSTER_NODES`   | `localhost:37000,...,37005`            | Redis Cluster 6 节点地址 |
+| `JWT_SECRET`            | `cloud-disk-jwt-secret-key-2026-must-be-256-bits!!` | HS256 签名密钥，必须与 gateway 一致 |
 | `XXL_JOB_ADMIN`         | `http://localhost:39080/xxl-job-admin` | XXL-Job Admin 地址       |
 | `XXL_JOB_TOKEN`         | `cloud-disk-token`                     | XXL-Job 访问 Token       |
 | `XXL_JOB_APPNAME`       | `object-metadata`                      | XXL-Job 执行器名称       |
@@ -277,23 +280,23 @@ services:
       MYSQL_ROOT_PASSWORD: my-new-password  # 改为新密码
 ```
 
-**步骤 2：** 修改业务服务的 `application.yml` 中 ShardingSphere 数据源密码默认值
+**步骤 2：** 修改两个业务服务的 `MYSQL_PASSWORD` 环境变量
+
+数据源不是写在 `application.yml` 里，而是由 `ShardingSphereConfig` 用 Java 读取 `MYSQL_PASSWORD` 后创建：
 
 ```yaml
-# object-storage/src/main/resources/application.yml 和 object-metadata/src/main/resources/application.yml
-spring:
-  shardingsphere:
-    datasource:
-      ds_master:
-        password: ${MYSQL_PASSWORD:my-new-password}
-      ds_slave:
-        password: ${MYSQL_PASSWORD:my-new-password}
-      # ... 其他数据源同理
+services:
+  object-storage:
+    environment:
+      MYSQL_PASSWORD: my-new-password
+  object-metadata:
+    environment:
+      MYSQL_PASSWORD: my-new-password
 ```
 
-**步骤 3：** 如果 XXL-Job 也需要连接 MySQL，同步修改其环境变量中的密码。
+**步骤 3：** 如果 XXL-Job 也需要连接 MySQL，同步修改其 `PARAMS` 里的 `spring.datasource.password`。
 
-> 各服务之间共享密码的场景，建议通过 `docker-compose.yml` 的 `environment` 字段统一传入环境变量，避免硬编码在 application.yml 中。
+> `ShardingSphereConfig` 的 `@Value` 默认值仍是 `root123`；本地不用 compose 启动服务时，要么传 `MYSQL_PASSWORD`，要么改这个默认值。
 
 ### 4.3 如何调整内存限制
 
@@ -304,7 +307,7 @@ spring:
 ```yaml
 services:
   object-storage:
-    mem_limit: 512M   # 从 350M 改为 512M
+    mem_limit: 512M   # 当前为 512M，按需调整
 ```
 
 **方式二：调整 JVM 堆内存**
@@ -385,13 +388,15 @@ OSS 后端需配置 `OSS_ACCESS_KEY_ID` 和 `OSS_ACCESS_KEY_SECRET` 环境变量
 
 ### 5.1 各服务健康检查端点
 
-object-storage 和 object-metadata 提供 Spring Boot Actuator 健康端点。Gateway 未引入 Actuator，使用登录接口验证。
+三个业务服务都没有引入 Actuator，`/actuator/health` 不存在（网关只是放行了这个前缀，没有对应端点）。可用的是：
 
-| 服务            | 健康检查地址                                     |
-| --------------- | ------------------------------------------------ |
-| Gateway         | `POST http://localhost:38080/login` (验证可用) |
-| object-storage  | http://localhost:38081/actuator/health           |
-| object-metadata | http://localhost:38082/actuator/health           |
+| 服务            | 检查方式 |
+| --------------- | -------- |
+| Gateway         | `POST http://localhost:38080/login`（验证网关与 metadata 都可用） |
+| object-storage  | `docker compose ps` 看容器 `Up`；没有 HTTP 健康端点 |
+| object-metadata | `docker compose ps` 看容器 `Up`，或 `POST /login` |
+
+如果要给业务服务加健康检查，先在 `pom.xml` 引入 `spring-boot-starter-actuator`，再给 compose 配 `healthcheck`；当前没有这两步。
 
 Gateway 验证示例：
 
@@ -836,7 +841,7 @@ curl -X POST "http://localhost:38080/my-bucket/large-file.iso?uploads" \
 }
 ```
 
-> `uploadId` 使用 UUID v7 格式，天然基于时间有序。
+> MinIO 与本地后端由服务生成 UUID v7（时间有序）；OSS 后端使用 OSS 返回的原生 uploadId。
 
 #### 6.5.2 上传分片
 
@@ -963,14 +968,16 @@ curl "http://localhost:38080/my-bucket/large-file.iso?uploadId=0195f1a2-..." \
   "message": "OK",
   "data": [
     {
-      "partNumber": 1,
-      "etag": "5a8dd3ad0756a93d72b9c4a1b1e5a5b1",
-      "size": 5242880
+      "PartNumber": 1,
+      "ETag": "5a8dd3ad0756a93d72b9c4a1b1e5a5b1",
+      "Size": 5242880,
+      "LastModified": "2026-11-04T00:00:00"
     },
     {
-      "partNumber": 2,
-      "etag": "b9c4a1b1e5a5b15a8dd3ad0756a93d72",
-      "size": 5242880
+      "PartNumber": 2,
+      "ETag": "b9c4a1b1e5a5b15a8dd3ad0756a93d72",
+      "Size": 5242880,
+      "LastModified": "2026-11-04T00:00:00"
     }
   ]
 }
@@ -1004,14 +1011,14 @@ curl "http://localhost:38080/my-bucket?list-type=2" \
 **请求示例——按前缀过滤：**
 
 ```bash
-curl "http://localhost:38080/my-bucket?list-type=2&prefix=images/" \
+curl "http://localhost:38080/my-bucket?list-type=2&prefix=/images/" \
   -H "Authorization: Bearer <token>"
 ```
 
 **请求示例——使用分隔符模拟目录：**
 
 ```bash
-curl "http://localhost:38080/my-bucket?list-type=2&prefix=docs/&delimiter=/" \
+curl "http://localhost:38080/my-bucket?list-type=2&prefix=/docs/&delimiter=/" \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -1021,19 +1028,19 @@ curl "http://localhost:38080/my-bucket?list-type=2&prefix=docs/&delimiter=/" \
 <?xml version="1.0" encoding="UTF-8"?>
 <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
   <Name>my-bucket</Name>
-  <Prefix>images/</Prefix>
+  <Prefix>/images/</Prefix>
   <MaxKeys>1000</MaxKeys>
   <IsTruncated>false</IsTruncated>
   <KeyCount>2</KeyCount>
   <Contents>
-    <Key>images/photo1.jpg</Key>
+    <Key>/images/photo1.jpg</Key>
     <LastModified>2025-05-13T12:00:00</LastModified>
     <ETag>"d41d8cd98f00b204e9800998ecf8427e"</ETag>
     <Size>1024000</Size>
     <StorageClass>STANDARD</StorageClass>
   </Contents>
   <Contents>
-    <Key>images/photo2.jpg</Key>
+    <Key>/images/photo2.jpg</Key>
     <LastModified>2025-05-13T12:00:00</LastModified>
     <ETag>"5a8dd3ad0756a93d72b9c4a1b1e5a5b1"</ETag>
     <Size>2048000</Size>
@@ -1042,7 +1049,9 @@ curl "http://localhost:38080/my-bucket?list-type=2&prefix=docs/&delimiter=/" \
 </ListBucketResult>
 ```
 
-> 当 `IsTruncated` 为 `true` 时，响应中包含 `<NextContinuationToken>`，可使用该值作为 `continuation-token` 参数请求下一页。
+> **当前限制**：XML 列表会返回 `<NextContinuationToken>`，但服务端没有使用请求里的 `continuation-token`，每次都从第一条开始，所以只能看到前 `max-keys` 条。需要翻页时用管理接口 `GET /admin/objects`，它按 `object_key > continuationToken` 查询。
+>
+> **前导斜杠**：`object_key` 由 `{*objectKey}` 捕获，带前导 `/`（例如 `/images/photo1.jpg`）。因此 `prefix` 要写成 `/images/`，按 S3 习惯写 `images/` 匹配不到。
 
 ---
 
@@ -1059,7 +1068,7 @@ POST /admin/share
 ```json
 {
   "bucketName": "my-bucket",
-  "objectKeys": ["file1.pdf", "file2.pdf"],
+  "objectKeys": ["/file1.pdf", "/file2.pdf"],
   "password": "optional-password",
   "expireMinutes": 1440,
   "maxDownloads": 10
@@ -1076,6 +1085,8 @@ POST /admin/share
 
 **请求示例：**
 
+> 库里 `object_info.object_key` 带前导 `/`（例如 `/report.pdf`）。`objectKeys` 要按这个形式传；传 `report.pdf` 创建分享会成功，但文件列表查不到。
+
 ```bash
 curl -X POST http://localhost:38080/admin/share \
   -H "Authorization: Bearer <token>" \
@@ -1083,7 +1094,7 @@ curl -X POST http://localhost:38080/admin/share \
   -H "X-User-Id: 1" \
   -d '{
     "bucketName": "my-bucket",
-    "objectKeys": ["report.pdf"],
+    "objectKeys": ["/report.pdf"],
     "password": "share123",
     "expireMinutes": 60,
     "maxDownloads": 5
@@ -1097,7 +1108,7 @@ curl -X POST http://localhost:38080/admin/share \
   "code": 200,
   "message": "OK",
   "data": {
-    "token": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "token": "Xq3r9Yb2LkA",
     "expireAt": "2025-05-13T13:00:00",
     "maxDownloads": 5
   }
@@ -1125,20 +1136,22 @@ POST /share/{token}/verify
 **请求示例：**
 
 ```bash
-curl -X POST http://localhost:38080/share/a1b2c3d4-e5f6-7890-abcd-ef1234567890/verify \
+curl -X POST http://localhost:38080/share/Xq3r9Yb2LkA/verify \
   -H "Content-Type: application/json" \
   -d '{"password": "share123"}'
 ```
 
 **响应：**
 
+> `objectKeys` 在响应里是序列化后的 JSON 字符串，不是数组。
+
 ```json
 {
   "code": 200,
   "message": "OK",
   "data": {
-    "token": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    "objectKeys": ["report.pdf"],
+    "token": "Xq3r9Yb2LkA",
+    "objectKeys": "[\"/report.pdf\"]",
     "remaining": 5
   }
 }
@@ -1172,8 +1185,8 @@ curl http://localhost:38080/admin/shares \
     "list": [
       {
         "id": 1,
-        "token": "a1b2c3d4",
-        "objectKeys": ["report.pdf"],
+        "token": "Xq3r9Yb2LkA",
+        "objectKeys": "[\"/report.pdf\"]",
         "status": "ACTIVE",
         "expireAt": "2025-05-14T12:00:00",
         "currentDownloads": 3,
@@ -1245,7 +1258,7 @@ curl http://localhost:38080/admin/recycle \
     "list": [
       {
         "id": 42,
-        "objectKey": "deleted-file.txt",
+        "objectKey": "/deleted-file.txt",
         "size": 1024000,
         "updatedAt": "2025-05-13T12:30:00"
       }
@@ -1261,13 +1274,15 @@ curl http://localhost:38080/admin/recycle \
 #### 6.8.2 从回收站恢复
 
 ```
-POST /admin/recycle/{objectId}/restore
+POST /admin/recycle/{objectId}/restore?bucketId={bucketId}
 ```
+
+`bucketId` 是必填参数，后端用它定位 `object_info` 所在的分片。
 
 **请求示例：**
 
 ```bash
-curl -X POST http://localhost:38080/admin/recycle/42/restore \
+curl -X POST "http://localhost:38080/admin/recycle/42/restore?bucketId=7" \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -1280,7 +1295,9 @@ curl -X POST http://localhost:38080/admin/recycle/42/restore \
 }
 ```
 
-> 回收站中的对象默认保存 30 天，`RecycleServiceImpl.cleanExpiredObjects()` 通过 XXL-Job `recycleCleanupHandler` 每天凌晨 3 点自动清理过期对象（标记 DELETED → 物理删除 MinIO 文件 → 删除 DB 记录）。
+> 回收站中的记录默认保留 30 天，`RecycleServiceImpl.cleanExpiredObjects()` 通过 XXL-Job `recycleCleanupHandler` 每天凌晨 3 点自动清理过期记录（标记 DELETED → 物理删除存储文件 → 删除 DB 记录）。
+>
+> **恢复的边界**：`DeleteObject` 在删除时已经调 `removeObject` 移除了存储里的字节，`restore` 只把 `object_info.status` 改回 `NORMAL`。恢复后的行会回到列表，但下载返回 404。要让文件也能恢复，得先改删除链路（移动到回收站前缀/桶），不是补一个接口就能解决。
 
 ### 6.9 预签名 URL (Pre-signed URL)
 
@@ -1393,7 +1410,7 @@ logging:
 
 ### 7.3 各模块日志路径
 
-应用运行在容器中，日志默认输出到容器标准输出（stdout/stdin），通过 `docker compose logs` 查看。
+应用运行在容器中，日志默认输出到容器标准输出（stdout/stderr），通过 `docker compose logs` 查看。
 
 需要持久化日志时，可在 `docker-compose.yml` 中挂载卷：
 

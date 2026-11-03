@@ -187,12 +187,12 @@ Client                    Gateway              object-storage                  R
 **关键设计点**：
 - MD5 + Size 联合作为 Redis Key，降低哈希碰撞概率。
 - 缓存命中后二次校验 MinIO 文件是否存在，防止 Redis 脏数据导致幻读。
-- 上传成功后异步写入 Redis 缓存（1 年 TTL），正常上传路径也会缓存。
+- 上传成功后写入 Redis 缓存（1 年 TTL），正常上传路径也会缓存。
 - 文件变更（覆盖写、删除）时由业务方负责清理或更新缓存。
 
 ### 2.3 Outbox 模式：ObjectCreated 事件流
 
-数据面写入对象后需要同步更新控制面的 `object_info` 索引表。使用 Outbox 模式保证最终一致性。
+数据面写入对象后需要更新控制面的 `object_info` 索引表。使用 Outbox 模式保证最终一致性。
 
 ```
                   object-storage                          RabbitMQ               object-metadata
@@ -259,7 +259,7 @@ Client                    Gateway              object-storage                  R
 |-------------------|----------------------------|----------------------------------------|
 | id                | BIGINT (AUTO)              | 主键                                   |
 | bucket_id         | BIGINT                     | 所属 Bucket ID                         |
-| object_key        | VARCHAR(1024)              | 对象键                                 |
+| object_key        | VARCHAR(255)               | 对象键（写入时带前导 `/`，MinIO 侧会归一化） |
 | etag              | VARCHAR(64)                | MinIO 返回的 ETag                      |
 | size              | BIGINT                     | 文件大小（字节）                         |
 | content_type      | VARCHAR(255)               | MIME 类型                              |
@@ -282,7 +282,7 @@ Client                    Gateway              object-storage                  R
 | id            | BIGINT (AUTO)                         | 主键                      |
 | upload_id     | VARCHAR(64)                           | UUID v7，全局唯一           |
 | bucket_id     | BIGINT                                | 所属 Bucket               |
-| object_key    | VARCHAR(1024)                         | 对象键                    |
+| object_key    | VARCHAR(255)                          | 对象键                    |
 | initiated_by  | BIGINT                                | 发起人 ID                 |
 | initiated_at  | DATETIME                              | 发起时间                   |
 | expires_at    | DATETIME                              | 过期时间（24 小时后）       |
@@ -382,7 +382,7 @@ TTL:   1 小时
 Key:   buckets:list:{userId}
 Type:  STRING (序列化 JSON)
 Value: BucketInfo 列表
-TTL:   动态（创建/删除 Bucket 时主动失效）
+TTL:   无固定值；当前没有写入方，只在创建 Bucket 时删除
 ```
 
 ### 4.5 对象元数据缓存
@@ -394,7 +394,7 @@ Value: ObjectInfo
 TTL:   动态（ObjectCreated 事件消费后清除）
 ```
 
-当前仅用于缓存失效（delete on write），写入时读取数据库最新数据。可扩展为读缓存以提升 ListObjects 性能。
+当前仅用于缓存失效（delete on write），没有读取方；写入时读取数据库最新数据。
 
 ---
 
@@ -403,7 +403,7 @@ TTL:   动态（ObjectCreated 事件消费后清除）
 ### 5.1 为什么使用标准 S3 协议而非 S3 Express
 
 - **生态兼容**：AWS S3 是对象存储事实标准，S3 Express One Zone 仅适用于特定低延迟场景且成本更高。
-- **路径风格**：支持路径风格 API (`/{bucket}/{key}`)，兼容 MinIO 默认配置，便于与 s3cmd、aws-cli 等工具集成。
+- **路径风格**：支持路径风格 API (`/{bucket}/{key}`)，兼容 MinIO 默认配置。认证走网关的 JWT，不是 S3 SigV4，因此 `s3cmd`、`aws-cli` 不能直接接入，只能使用预签名 URL。
 - **复用成熟协议**：分片上传（Init/Part/Complete/Abort）、ListObjectsV2 等语义直接映射到 AWS S3 API，开发者零学习成本。
 
 ### 5.2 为什么使用 UUID v7
@@ -430,9 +430,9 @@ private String generateUuidV7() {
 
 对象状态迁移：`NORMAL -> RECYCLED (30天) -> DELETED`
 
-- **防误删**：用户删除的对象进入回收站而不是直接物理删除，30 天内可恢复。
-- **延迟清理**：`RecycleServiceImpl.cleanExpiredObjects()` 通过 XXL-Job `recycleCleanupHandler` 每天凌晨 3 点自动执行：标记过期的 RECYCLED 对象为 DELETED → 调用 object-storage 物理删除 MinIO 文件 → 删除 DB 记录。
-- **语义清晰**：通过 ENUM 状态字段区分正常/回收站/删除，查询时自动过滤非 NORMAL 记录，业务代码无需额外逻辑。
+- **防误删**：删除时先移除存储里的字节，再在 `object_info` 留下一条 `RECYCLED` 记录；30 天内可以在列表里看到并恢复状态。**恢复只恢复索引，字节不会回来**，下载会 404。
+- **延迟清理**：`RecycleServiceImpl.cleanExpiredObjects()` 通过 XXL-Job `recycleCleanupHandler` 每天凌晨 3 点自动执行：标记过期的 RECYCLED 记录为 DELETED → 再调一次 object-storage 删除（文件通常已在 DeleteObject 时移除）→ 删除 DB 记录。
+- **语义清晰**：通过 ENUM 状态字段区分正常/回收站/删除；列表、分享等查询显式带 `status = NORMAL` 条件，不是自动过滤。
 - **Bucket 同理**：`bucket_info.status` 也使用 `ACTIVE/DELETED` 枚举，删除 Bucket 仅标记状态，避免级联删除复杂事务。
 
 ### 5.4 为什么使用 Outbox 模式
@@ -446,12 +446,12 @@ private String generateUuidV7() {
 | 普通 MQ        | 发送前宕机 → 消息丢失                      |
 
 **Outbox 模式**方案：
-1. MinIO 写入成功后，在同一本地事务中写入 outbox_table（status=PENDING）。
-2. 异步发送 RabbitMQ，发送成功后更新 status=SUCCESS。
+1. MinIO 写入成功后，在同一个上传请求里写入 outbox_table（status=PENDING）。这里没有本地事务，insert 会立即提交。
+2. 发送 RabbitMQ，发送成功后更新 status=SUCCESS。
 3. 若 MQ 不可用，`OutboxRetryService` 通过 XXL-Job 定时扫描 PENDING 记录并重试（`outboxRetryHandler`，30s 间隔），另有定期清理死信任务（`outboxDeadCleanupHandler`，1h 间隔）。
 4. 消费者实现幂等，消息重复送达安全。
 
-这确保了 **至少一次投递** 语义，且不增加上传主路径延迟。
+这确保了 **至少一次投递** 语义。MQ 发送仍在请求内，失败会抛错并回滚对象，PENDING 记录由定时任务重试。
 
 ### 5.5 Sentinel 流控规则
 
@@ -486,7 +486,7 @@ RBucket<String> bucket = redissonClient.getBucket(jwtBlacklistKey);
 if (bucket.isExists()) { ... }  // 阻塞线程！
 
 // ✅ 非阻塞：使用 RedissonReactiveClient 融入响应式链
-return redissonClient.getBucket(jwtBlacklistKey)
+return redissonReactiveClient.getBucket(jwtBlacklistKey)
     .isExists()                     // 返回 Mono<Boolean>
     .flatMap(exists -> exists
         ? unauthorized(exchange)
@@ -589,7 +589,7 @@ Nacos (healthy) ─────────────────→ gateway, 
 Redis 6节点 (healthy) ──→ Redis Cluster init (exit 0) ──→ gateway, object-storage, object-metadata
 ```
 
-业务服务只有在 **Nacos healthy** 且 **Redis Cluster init 成功退出** 后才启动。`depends_on` 配合 `healthcheck` 确保服务间依赖链正确。所有业务服务通过 Nacos 服务发现互相定位。
+业务服务只有在 **Nacos healthy**、**Redis Cluster init 成功退出** 且 **MySQL 主从复制 init 成功退出** 后才启动。`depends_on` 配合 `healthcheck` 确保服务间依赖链正确。所有业务服务通过 Nacos 服务发现互相定位。
 
 > **注意**：`docker compose down` 会删除 Docker 网络，重新 `up` 时网络子网可能变化，
 > 导致 Redis Cluster 持久化 volumes 中存储的节点 IP 失效。完整 down/up 前必须删除所有 Redis data volumes。

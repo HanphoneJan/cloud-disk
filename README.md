@@ -20,17 +20,17 @@
 
 ---
 
-**S3 兼容对象存储服务**，基于 Spring Cloud Alibaba 微服务架构。支持多存储后端（MinIO / 本地 / 阿里云 OSS）、秒传、分片上传、回收站，Gateway 全链路非阻塞，9 项 JMeter 基准测试验证。
+**S3 形状的对象存储服务**，基于 Spring Cloud Alibaba 微服务架构。支持多存储后端（MinIO / 本地 / 阿里云 OSS）、秒传、分片上传、软删除与回收站记录，Gateway 全链路非阻塞，9 项 JMeter 基准测试验证。
 
 ---
 
 ## ✨ 核心特性
 
-- **[S3 API 兼容](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object、Multipart Upload、ListObjectsV2、CopyObject，与 aws-cli、s3cmd 等工具直接集成
+- **[S3 形状的 API](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object、Multipart Upload、ListObjectsV2、CopyObject。认证走网关的 JWT，不是 S3 SigV4，所以 `aws-cli`、`s3cmd` 不能直接接入；可以用预签名 URL
 - **[多存储后端可插拔](docs/architecture.md#51-为什么使用标准-s3-协议而非-s3-express)** — MinIO / 本地文件系统 / 阿里云 OSS，每个 Bucket 独立选择存储类型，新增后端只需实现 `StorageBackend` 接口
 - **[秒传 (Instant Upload)](docs/architecture.md#22-秒传instant-upload流程)** — 基于 MD5 + 文件大小联合去重，Redis O(1) 判定，1GB 文件重复上传仅需 ~15ms，加速比 4,666×
-- **[分片上传](docs/architecture.md#21-分片上传全流程)** — UUID v7 上传 ID（时间有序，避免 B+ 树叶分裂），Redis 维护分片状态，MinIO 服务端 composeObject 合并
-- **[软删除 + 回收站](docs/architecture.md#53-为什么使用软删除)** — `NORMAL → RECYCLED（30天）→ DELETED` 状态机，XXL-Job 每天凌晨 3 点自动清理过期对象
+- **[分片上传](docs/architecture.md#21-分片上传全流程)** — UUID v7 上传 ID（时间有序；落库时可减少 B+ 树叶分裂，当前分片表未使用），Redis 维护分片状态，MinIO 服务端 composeObject 合并
+- **[软删除 + 回收站记录](docs/architecture.md#53-为什么使用软删除)** — `NORMAL → RECYCLED（30天）→ DELETED` 状态机，XXL-Job 每天凌晨 3 点清理过期记录。删除时字节已移除，恢复只恢复 `object_info` 状态
 - **[响应式全链路非阻塞](docs/architecture.md#57-gateway-全链路非阻塞)** — Spring Cloud Gateway + `RedissonReactiveClient`，避免 Netty event loop 被 Redis 同步操作阻塞，尖峰 2,000 并发 0 错误
 - **[流控熔断](docs/nacos-config.md)** — Sentinel Gateway 流控 + Nacos 动态数据源，规则热更新无需重启
 - **[Outbox 模式](docs/architecture.md#54-为什么使用-outbox-模式)** — 数据面 → 控制面事件的至少一次投递，XXL-Job 定时重试，消费者天然幂等
@@ -173,7 +173,7 @@ curl -X GET "http://localhost:38080/my-bucket/hello.txt?proxy=true" \
   -H "Authorization: Bearer $TOKEN" -o hello.txt
 
 # 列举对象 (S3 ListObjectsV2)
-curl "http://localhost:38080/my-bucket?list-type=2&prefix=images/" \
+curl "http://localhost:38080/my-bucket?list-type=2&prefix=/images/" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -192,6 +192,8 @@ curl "http://localhost:38080/my-bucket?list-type=2&prefix=images/" \
 | List Parts | Y |
 | Pre-signed URL | Y |
 | Bucket Policy / Object Lock / Versioning | N |
+
+> 兼容性指 HTTP 路径与方法形状。网关要求 `Authorization: Bearer <JWT>`，不实现 S3 SigV4，因此不能直接用只签 SigV4 的 S3 客户端。
 
 ---
 

@@ -101,7 +101,7 @@ StorageBackendFactory.getBackend(bucketName)
 1. 客户端计算文件 MD5 → PUT /bucket/key + Header: x-cloud-disk-md5
 2. 服务端构造 Redis Key: upload:hash:{md5}:{size}
 3. GET 命中 → 验证 MinIO 文件仍存在 → 返回 instant=true（~5ms）
-4. GET 未命中 → 正常上传 → 异步写 Redis（365 天 TTL）
+4. GET 未命中 → 正常上传 → 同步写 Redis（365 天 TTL）
 ```
 
 加速比示例：1GB 文件首次上传 70s，秒传 ~15ms，加速 **4666 倍**。
@@ -112,22 +112,22 @@ StorageBackendFactory.getBackend(bucketName)
 Init (UUID v7) → UploadPart × N (Redis parts:{uploadId}) → Complete (合并)
 ```
 
-- **UUID v7**：高位时间戳 + 低位随机数，作为 MySQL 主键时近似递增，避免 B+ 树叶分裂
+- **UUID v7**：高位时间戳 + 低位随机数，uploadId 近似递增；如果落库，能减少 B+ 树叶分裂（当前 `multipart_upload` 表未使用）
 - **Redis 状态**：`HSET parts:{uploadId} {partNumber} "{etag}|{size}"`，24h TTL
 - **合并策略**：MinIO 使用 `composeObject`（服务端合并，零流量）、本地用 `FileChannel.transferTo`（零拷贝）
-- **安全校验**：Complete 时校验 partNumber 是否连续、etag 是否匹配
+- **安全校验**：Complete 时校验 partNumber 严格升序、etag 是否匹配；不校验分片号连续
 
 ### 3.4 Outbox 模式
 
 ```
-数据面写 MinIO → 同事务写 outbox_table (PENDING) → 异步发 RabbitMQ
+数据面写 MinIO → 同一请求内写 outbox_table (PENDING) → 发 RabbitMQ（无本地事务）
                                                     ↓ 失败
 XXL-Job 定时扫描 PENDING (30s) → 重试发送
                                                     ↓ 成功
 控制面消费 → UPSERT object_info → 更新 Bucket 使用量
 ```
 
-**为什么不用分布式事务（Seata）**：对象存储对延迟敏感，2PC 引入两次网络往返。Outbox + XXL-Job 重试在保证最终一致性的同时不增加主路径延迟。
+**为什么不用分布式事务（Seata）**：对象存储对延迟敏感，2PC 引入两次网络往返。Outbox + XXL-Job 重试把重试移出业务事务；MQ 发送仍在请求内，失败会回滚对象。
 
 ### 3.5 软删除
 
@@ -135,8 +135,9 @@ XXL-Job 定时扫描 PENDING (30s) → 重试发送
 NORMAL → RECYCLED（30 天）→ DELETED（物理清理）
 ```
 
-- 枚举状态字段，MyBatis-Plus 自动过滤非 NORMAL 记录
-- `@XxlJob("recycleCleanupHandler")` 每天凌晨 3 点自动清理过期 RECYCLED 对象
+- 枚举状态字段；列表、分享等查询显式带 `status = NORMAL` 条件，不是自动过滤
+- 删除时先 `removeObject`，`restore` 只改状态；恢复后索引可见，字节不会回来
+- `@XxlJob("recycleCleanupHandler")` 每天凌晨 3 点清理过期 RECYCLED 记录（标记 DELETED → 删存储文件 → 删行）
 
 ### 3.6 Redis Cluster 热点打散 (HotKeyUtil)
 
@@ -160,7 +161,7 @@ NORMAL → RECYCLED（30 天）→ DELETED（物理清理）
 
 | 层级 | 测试 | 并发 | 验证点 |
 |------|------|------|--------|
-| L1 冒烟 | 00-smoke | 1 | 10 个核心 API 端到端 |
+| L1 冒烟 | 00-smoke | 1 | 42 个 HTTP 采样端到端 |
 | L2 基线 | 01-baseline | 1→50 | P50/P95/P99 延迟曲线 |
 | L3 负载 | 02-auth | 500 | JWT 验签 + Redis 黑名单 |
 | L3 负载 | 03-upload | 300 | 秒传加速 |
@@ -207,7 +208,7 @@ Sentinel 支持更细粒度的流控（QPS/线程数/关联/链路），Dashboar
 
 ### Q: 如果数据量达到 10 亿对象，怎么扩展？
 
-1. **object_info 分库分表**：按 bucket_id 哈希分片（ShardingSphere 依赖已引入，sql/init-shard.sql 已准备分库脚本）
+1. **object_info 继续分库**：当前已按 `bucket_id % 2` 分两库；再扩到更多库时改 `ShardingSphereConfig` 的路由表达式，并加物理库
 2. **Redis Cluster 横向扩展**：加节点 + reshard，HotKeyUtil 保持 3-shard 策略
 3. **object-storage 水平扩展**：Nacos 服务发现 + Gateway 负载均衡，无状态可无限扩展
 4. **MinIO 扩展**：MinIO 本身支持分布式纠删码模式
@@ -222,13 +223,13 @@ Sentinel 支持更细粒度的流控（QPS/线程数/关联/链路），Dashboar
 
 1. **MinIO 后端**：纠删码（Erasure Coding），容忍 N/2 块损坏
 2. **Outbox 模式**：上传成功后才发事件，失败自动重试
-3. **回收站**：软删除 30 天缓冲期，防止误删
+3. **回收站**：只保留 30 天索引记录；字节在删除时已移除，不能当作文件备份
 4. **MySQL 主从**：读写分离 + 从库备份
 
 ### Q: 你的 Gateway 能处理多少 QPS？
 
-- 正常负载（`/me` 简单路由）：实测 5,000+ QPS，P99 < 50ms
-- 尖峰 2,000 并发：全部成功，P95 34s（排队延迟），恢复后 3ms
+- 尖峰 2,000 并发：9,739 个请求 0 错误，尖峰 P95 约 33s（排队），恢复后 P50 2–4ms；这组数字能在 `benchmark/reports` 的 JTL 里复算
+- 日常 `/me` 的 5,000+ QPS 是观察值，提交的报告里没有对应读数
 - 瓶颈在后端服务（MySQL/MinIO），Gateway 本身不是瓶颈
 
 ### Q: 虚拟线程 vs 传统线程池？
@@ -243,7 +244,7 @@ Sentinel 支持更细粒度的流控（QPS/线程数/关联/链路），Dashboar
 
 ```bash
 # 1. 展示项目启动
-docker compose ps  # 16 个容器全部 healthy
+docker compose ps  # 16 个常驻容器 Up（业务服务没有 healthcheck）
 
 # 2. 展示 API
 curl -X POST http://localhost:38080/login \
