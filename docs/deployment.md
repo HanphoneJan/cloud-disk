@@ -1686,4 +1686,4 @@ spring:
 
 ---
 
-> 更多架构细节参见 [docs/architecture.md](architecture.md)。
+> 更多架构细节参见 [架构总览](https://docs.hanphone.cn/docs/项目/cloud-disk/架构总览.html)。

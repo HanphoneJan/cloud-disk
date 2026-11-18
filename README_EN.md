@@ -27,15 +27,15 @@
 ## ✨ Core Features
 
 - **[S3 API Compatible](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object, Multipart Upload, ListObjectsV2, CopyObject. Works with aws-cli, s3cmd, and other S3 tools.
-- **[Pluggable Storage Backends](docs/architecture.md#51-为什么使用标准-s3-协议而非-s3-express)** — MinIO / Local filesystem / Alibaba OSS. Each bucket independently selects its storage type. Add new backends by implementing the `StorageBackend` interface.
-- **[Instant Upload](docs/architecture.md#22-秒传instant-upload流程)** — MD5 + size dedup via Redis, O(1) lookup. 1GB re-upload completes in ~15ms, a 4,666x speedup.
-- **[Multipart Upload](docs/architecture.md#21-分片上传全流程)** — UUID v7 upload IDs (time-ordered, avoids B+tree page splits). Parts state tracked in Redis. MinIO server-side composition via `composeObject`.
-- **[Soft Delete & Recycle Bin](docs/architecture.md#53-为什么使用软删除)** — `NORMAL → RECYCLED (30d) → DELETED` state machine. XXL-Job scheduled cleanup at 3am daily.
-- **[Reactive Non-blocking Gateway](docs/architecture.md#57-gateway-全链路非阻塞)** — Spring Cloud Gateway + `RedissonReactiveClient`. Prevents Netty event loop deadlock from blocking Redis calls. 2,000-concurrency spike test at 0% error rate.
+- **[Pluggable Storage Backends](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MinIO / Local filesystem / Alibaba OSS. Each bucket independently selects its storage type. Add new backends by implementing the `StorageBackend` interface.
+- **[Instant Upload](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MD5 + size dedup via Redis, O(1) lookup. 1GB re-upload completes in ~15ms, a 4,666x speedup.
+- **[Multipart Upload](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — UUID v7 upload IDs (time-ordered, avoids B+tree page splits). Parts state tracked in Redis. MinIO server-side composition via `composeObject`.
+- **[Soft Delete & Recycle Bin](https://docs.hanphone.cn/docs/项目/cloud-disk/事件与一致性.html)** — `NORMAL → RECYCLED (30d) → DELETED` state machine. XXL-Job scheduled cleanup at 3am daily.
+- **[Reactive Non-blocking Gateway](https://docs.hanphone.cn/docs/项目/cloud-disk/网关与鉴权.html)** — Spring Cloud Gateway + `RedissonReactiveClient`. Prevents Netty event loop deadlock from blocking Redis calls. 2,000-concurrency spike test at 0% error rate.
 - **[Rate Limiting & Circuit Breaking](docs/nacos-config.md)** — Sentinel Gateway flow control with Nacos dynamic data source. Rule hot-reload, no restart required.
-- **[Outbox Pattern](docs/architecture.md#54-为什么使用-outbox-模式)** — At-least-once event delivery from data plane to control plane via RabbitMQ. XXL-Job retry with idempotent consumers.
-- **[Redis Cluster Hot-Key Sharding](docs/architecture.md#58-hotkeyutil-热点打散)** — `HotKeyUtil` 3-shard hash-tag distribution. Reads and writes spread evenly across 3 master nodes, deviation < 20%.
-- **[Database Sharding](docs/architecture.md#3-数据库设计)** — ShardingSphere 5.5 read/write split + `object_info` sharded by `bucket_id % 2`.
+- **[Outbox Pattern](https://docs.hanphone.cn/docs/项目/cloud-disk/事件与一致性.html)** — At-least-once event delivery from data plane to control plane via RabbitMQ. XXL-Job retry with idempotent consumers.
+- **[Redis Cluster Hot-Key Sharding](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — `HotKeyUtil` 3-shard hash-tag distribution. Reads and writes spread evenly across 3 master nodes, deviation < 20%.
+- **[Database Sharding](https://docs.hanphone.cn/docs/项目/cloud-disk/元数据与控制面.html)** — ShardingSphere 5.5 read/write split + `object_info` sharded by `bucket_id % 2`.
 
 ---
 
@@ -200,7 +200,6 @@ curl "http://localhost:38080/my-bucket?list-type=2&prefix=images/" \
 
 | Document | Content |
 |----------|---------|
-| [docs/architecture.md](docs/architecture.md) | Architecture design, data flows, database schema, design decisions |
 | [docs/deployment.md](docs/deployment.md) | Deployment guide, configuration reference, full API docs, troubleshooting |
 | [docs/development.md](docs/development.md) | Development environment, project structure, coding conventions, testing |
 | [docs/nacos-config.md](docs/nacos-config.md) | Nacos dynamic config for Sentinel rules |

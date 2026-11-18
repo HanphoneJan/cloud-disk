@@ -27,15 +27,15 @@
 ## ✨ 核心特性
 
 - **[S3 形状的 API](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object、Multipart Upload、ListObjectsV2、CopyObject。认证走网关的 JWT，不是 S3 SigV4，所以 `aws-cli`、`s3cmd` 不能直接接入；可以用预签名 URL
-- **[多存储后端可插拔](docs/architecture.md#51-为什么使用标准-s3-协议而非-s3-express)** — MinIO / 本地文件系统 / 阿里云 OSS，每个 Bucket 独立选择存储类型，新增后端只需实现 `StorageBackend` 接口
-- **[秒传 (Instant Upload)](docs/architecture.md#22-秒传instant-upload流程)** — 基于 MD5 + 文件大小联合去重，Redis O(1) 判定，1GB 文件重复上传仅需 ~15ms，加速比 4,666×
-- **[分片上传](docs/architecture.md#21-分片上传全流程)** — UUID v7 上传 ID（时间有序；落库时可减少 B+ 树叶分裂，当前分片表未使用），Redis 维护分片状态，MinIO 服务端 composeObject 合并
-- **[软删除 + 回收站记录](docs/architecture.md#53-为什么使用软删除)** — `NORMAL → RECYCLED（30天）→ DELETED` 状态机，XXL-Job 每天凌晨 3 点清理过期记录。删除时字节已移除，恢复只恢复 `object_info` 状态
-- **[响应式全链路非阻塞](docs/architecture.md#57-gateway-全链路非阻塞)** — Spring Cloud Gateway + `RedissonReactiveClient`，避免 Netty event loop 被 Redis 同步操作阻塞，尖峰 2,000 并发 0 错误
+- **[多存储后端可插拔](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MinIO / 本地文件系统 / 阿里云 OSS，每个 Bucket 独立选择存储类型，新增后端只需实现 `StorageBackend` 接口
+- **[秒传 (Instant Upload)](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — 基于 MD5 + 文件大小联合去重，Redis O(1) 判定，1GB 文件重复上传仅需 ~15ms，加速比 4,666×
+- **[分片上传](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — UUID v7 上传 ID（时间有序；落库时可减少 B+ 树叶分裂，当前分片表未使用），Redis 维护分片状态，MinIO 服务端 composeObject 合并
+- **[软删除 + 回收站记录](https://docs.hanphone.cn/docs/项目/cloud-disk/事件与一致性.html)** — `NORMAL → RECYCLED（30天）→ DELETED` 状态机，XXL-Job 每天凌晨 3 点清理过期记录。删除时字节已移除，恢复只恢复 `object_info` 状态
+- **[响应式全链路非阻塞](https://docs.hanphone.cn/docs/项目/cloud-disk/网关与鉴权.html)** — Spring Cloud Gateway + `RedissonReactiveClient`，避免 Netty event loop 被 Redis 同步操作阻塞，尖峰 2,000 并发 0 错误
 - **[流控熔断](docs/nacos-config.md)** — Sentinel Gateway 流控 + Nacos 动态数据源，规则热更新无需重启
-- **[Outbox 模式](docs/architecture.md#54-为什么使用-outbox-模式)** — 数据面 → 控制面事件的至少一次投递，XXL-Job 定时重试，消费者天然幂等
-- **[Redis Cluster 热点打散](docs/architecture.md#58-hotkeyutil-热点打散)** — `HotKeyUtil` 3-shard hash-tag 分布，读写均分到 3 个 master 节点，偏差 < 20%
-- **[数据库分片](docs/architecture.md#3-数据库设计)** — ShardingSphere 5.5 读写分离 + `object_info` 按 `bucket_id % 2` 分片
+- **[Outbox 模式](https://docs.hanphone.cn/docs/项目/cloud-disk/事件与一致性.html)** — 数据面 → 控制面事件的至少一次投递，XXL-Job 定时重试，消费者天然幂等
+- **[Redis Cluster 热点打散](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — `HotKeyUtil` 3-shard hash-tag 分布，读写均分到 3 个 master 节点，偏差 < 20%
+- **[数据库分片](https://docs.hanphone.cn/docs/项目/cloud-disk/元数据与控制面.html)** — ShardingSphere 5.5 读写分离 + `object_info` 按 `bucket_id % 2` 分片
 
 ---
 
@@ -201,7 +201,6 @@ curl "http://localhost:38080/my-bucket?list-type=2&prefix=/images/" \
 
 | 文档 | 内容 |
 |------|------|
-| [docs/architecture.md](docs/architecture.md) | 架构设计、数据流、数据库设计、关键设计决策 |
 | [docs/deployment.md](docs/deployment.md) | 部署手册、配置参考、完整 API 文档、故障排查 |
 | [docs/development.md](docs/development.md) | 开发环境、项目结构、编码规范、测试指南 |
 | [docs/nacos-config.md](docs/nacos-config.md) | Nacos 动态配置 Sentinel 流控规则 |

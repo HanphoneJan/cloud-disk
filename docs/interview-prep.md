@@ -306,7 +306,7 @@ Client → Gateway:38080
 | 文档 | 内容 |
 |------|------|
 | [README.md](../README.md) | 项目概述、快速启动、API 示例 |
-| [docs/architecture.md](architecture.md) | 架构设计、数据流、数据库设计、设计决策 |
+| [架构总览（站点）](https://docs.hanphone.cn/docs/项目/cloud-disk/架构总览.html) | 架构设计、数据流、数据库设计、设计决策 |
 | [docs/deployment.md](deployment.md) | 部署运维、配置参考、健康检查 |
 | [docs/development.md](development.md) | 开发环境、调试技巧、编码规范 |
 | [benchmark/README.md](../benchmark/README.md) | 基准测试套件说明、验收标准 |
