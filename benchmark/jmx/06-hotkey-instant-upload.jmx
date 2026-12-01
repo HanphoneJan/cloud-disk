@@ -155,6 +155,9 @@
             <elementProp name="" elementType="Header">
               <stringProp name="Header.name">Content-Type</stringProp><stringProp name="Header.value">application/octet-stream</stringProp>
             </elementProp>
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">x-cloud-disk-md5</stringProp><stringProp name="Header.value">c1560e5590707f03db6849ebcdd0909e</stringProp>
+            </elementProp>
           </collectionProp>
         </HeaderManager>
         <hashTree/>

@@ -157,6 +157,11 @@
               <stringProp name="Header.name">Content-Type</stringProp>
               <stringProp name="Header.value">application/octet-stream</stringProp>
             </elementProp>
+            <!-- 没有这个头就不会走秒传：第二次上传同一内容仍会落到普通写入 -->
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">x-cloud-disk-md5</stringProp>
+              <stringProp name="Header.value">${__digest(MD5,${FILE_CONTENT},)}</stringProp>
+            </elementProp>
           </collectionProp>
         </HeaderManager>
         <hashTree/>
