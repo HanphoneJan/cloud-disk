@@ -328,3 +328,35 @@ ls reports/<timestamp>/*/index.html
 6. **L6 尖峰测试**: 验证弹性限流和自动恢复
 
 测试数据生成遵循 **独立性原则**: 每个虚拟用户使用独立数据避免测试间干扰。
+
+## 本次实测（2026-12，本机 15GB / 12 核）
+
+环境：compose 全栈（gateway 768M、storage/metadata 各 512M），JMeter 5.6.3，
+Sentinel 规则临时用 Nacos 提到 10000 QPS（默认阈值会先把基准测试限掉），
+压完已删除该配置、恢复默认。
+
+| 场景 | 采样 | 错误 | 吞吐 | 关键分位 |
+|---|---|---|---|---|
+| 00 smoke | 82 | 0 | — | 33 个 API 全过 |
+| 01 baseline | 4,581 | 0 | 143/s | `/me` p95 8ms、ListBuckets 23ms、ListObjects 22ms |
+| 02 auth | 42,001 | 34,062（延迟断言） | 853/s | 登录 p50 2.2s、ListBuckets p50 571ms（500 并发认证+100 并发登录） |
+| 03 upload | 3,602 | 1（重跑时桶已存在） | — | 普通上传 p50 ~12ms；秒传全部 200 |
+| 04 multipart | 321 | 0 | 16/s | Init p95 12ms、Part 114ms、Complete 81ms |
+| 05 mixed | 60,001 | 0 | 710/s | ListBuckets p95 117ms、ListMe 14ms |
+| 06 hotkey | 20,002 | 66（延迟断言） | 964/s | 秒传 p50 3ms；10,000 次里 9,998 次命中秒传 |
+| 07 soak（30 分钟） | 363,696 | 72,581（全是 HEAD 404，测试用错文件名，已修） | 202/s | — |
+| 07 soak（修复后 5 分钟） | 19,265 | 72（33 次 `GET /` 503） | 64/s | — |
+| 08 spike | 9,259 | 193（登录 503） | 51/s | 登录 p50 22.6s、p95 30s |
+
+本次运行中发现并修掉的测试/服务问题：
+
+1. 03/06 的秒传请求**没带 `x-cloud-disk-md5`**，服务端永远走普通写入；补上后 10,000 次里 9,998 次命中。
+2. JMeter 的 `Equals` 多模式是 **AND**，`"200" + "201"` 永远不可能同时成立；改成单条 `Matches` 正则。
+3. 07 soak 的 HEAD 指向 `perf-t0-i0.bin`，这个文件从来不存在；改 HEAD prepare 种下的 `1.bin`。
+4. 基线准备脚本没有种 `1..50.bin`，Phase1 的 HEAD 全 404；`prepare.sh` 已补。
+5. 限流触发时网关返回 **500**（Sentinel 1.8.6 的 `DefaultBlockRequestHandler` 与 Spring 6.1 不兼容），已改为 429 JSON。
+6. 同名 `DELETED` 桶重建会撞唯一索引返回 500；改为复活该行。
+
+观测结论：登录（bcrypt cost 12）是尖峰下的瓶颈，100 并发登录 p50 2.2s；
+500 并发认证时元数据接口 P95 被拖到 2s 量级；`GET /` 在长时间压测中出现过 33 次 503
+（短窗口，无容器重启/OOM）。
