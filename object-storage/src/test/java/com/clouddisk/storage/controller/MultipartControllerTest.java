@@ -1,6 +1,7 @@
 package com.clouddisk.storage.controller;
 
 import com.clouddisk.common.exception.GlobalExceptionHandler;
+import com.clouddisk.common.sigv4.S3RequestMarker;
 import com.clouddisk.storage.dto.UploadInitResponse;
 import com.clouddisk.storage.service.MultipartUploadService;
 import org.junit.jupiter.api.BeforeEach;
@@ -225,6 +226,34 @@ class MultipartControllerTest {
                     .andExpect(jsonPath("$.code").value(200))
                     .andExpect(jsonPath("$.data").isArray())
                     .andExpect(jsonPath("$.data").isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("SigV4 请求的 ListParts")
+    class ListPartsS3 {
+
+        @Test
+        @DisplayName("返回 ListPartsResult XML，Key 去掉前导斜杠")
+        void shouldReturnXml() throws Exception {
+            when(multipartUploadService.listParts("my-bucket", "/large.bin", "upload-1"))
+                    .thenReturn(List.of(Map.of(
+                            "PartNumber", 1,
+                            "ETag", "etag-1",
+                            "Size", 5242880L,
+                            "LastModified", new java.util.Date(0))));
+
+            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "large.bin")
+                            .param("uploadId", "upload-1")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<Key>large.bin</Key>")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<PartNumber>1</PartNumber>")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<ETag>\"etag-1\"</ETag>")));
         }
     }
 }

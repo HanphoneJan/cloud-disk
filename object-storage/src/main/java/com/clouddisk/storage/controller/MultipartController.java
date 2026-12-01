@@ -160,13 +160,36 @@ public class MultipartController {
      * GET /{bucket}/{objectKey}?uploadId=xxx
      */
     @GetMapping(value = "/{bucket}/{*objectKey}", params = "uploadId")
-    public ResponseEntity<Result<List<Map<String, Object>>>> listParts(
+    public ResponseEntity<?> listParts(
             @PathVariable String bucket,
             @PathVariable String objectKey,
-            @RequestParam String uploadId) {
+            @RequestParam String uploadId,
+            HttpServletRequest request) {
 
         List<Map<String, Object>> parts = multipartUploadService.listParts(
                 bucket, objectKey, uploadId);
+
+        if (S3RequestMarker.isS3(request)) {
+            String key = objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
+            StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+                    .append("<ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">")
+                    .append("<Bucket>").append(bucket).append("</Bucket>")
+                    .append("<Key>").append(key).append("</Key>")
+                    .append("<UploadId>").append(uploadId).append("</UploadId>")
+                    .append("<MaxParts>1000</MaxParts>")
+                    .append("<IsTruncated>false</IsTruncated>");
+            for (Map<String, Object> part : parts) {
+                xml.append("<Part>")
+                        .append("<PartNumber>").append(part.get("PartNumber")).append("</PartNumber>")
+                        .append("<LastModified>").append(part.get("LastModified")).append("</LastModified>")
+                        .append("<ETag>\"").append(part.get("ETag")).append("\"</ETag>")
+                        .append("<Size>").append(part.get("Size")).append("</Size>")
+                        .append("</Part>");
+            }
+            xml.append("</ListPartsResult>");
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(xml.toString());
+        }
+
         return ResponseEntity.ok(Result.success(parts));
     }
 }

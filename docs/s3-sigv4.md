@@ -91,8 +91,8 @@
 - [x] 只在 SigV4 请求上切语义（`S3RequestMarker` 标记来源），JWT 路径的 JSON 契约不动
 - [x] 修 `prefix` 前导斜杠：查询时补 `/`、输出时去掉；`continuation-token` 也接上了
   （之前这个参数被忽略，超过 1000 个对象会翻不了页）
-- 落地差异：`ListParts` 与 `POST ?presigned-url` 仍是 JSON。前者 boto3 只在断点续传时用，
-  后者本就是给管理台用的接口，不影响 `aws s3 cp/ls/rm` 与 boto3 主路径。
+- `ListParts` 也改成 `ListPartsResult` XML（`aws s3 cp` 断点续传与 boto3 `list_parts` 会用到）。
+  仍未改的是 `POST ?presigned-url`：它是管理台接口，S3 客户端不调它。
 
 ## 升级已有环境
 
