@@ -4,6 +4,7 @@ import com.clouddisk.common.exception.GlobalExceptionHandler;
 import com.clouddisk.metadata.entity.BucketInfo;
 import com.clouddisk.metadata.entity.ObjectInfo;
 import com.clouddisk.metadata.mapper.ObjectInfoMapper;
+import com.clouddisk.metadata.security.BucketOwnershipGuard;
 import com.clouddisk.metadata.service.BucketService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,13 +30,15 @@ class BucketControllerTest {
     private MockMvc mockMvc;
     private BucketService bucketService;
     private ObjectInfoMapper objectInfoMapper;
+    private BucketOwnershipGuard ownershipGuard;
 
     @BeforeEach
     void setUp() {
         bucketService = mock(BucketService.class);
         objectInfoMapper = mock(ObjectInfoMapper.class);
+        ownershipGuard = new BucketOwnershipGuard(bucketService);
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new BucketController(bucketService, objectInfoMapper))
+                .standaloneSetup(new BucketController(bucketService, objectInfoMapper, ownershipGuard))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
@@ -127,13 +130,45 @@ class BucketControllerTest {
         @Test
         @DisplayName("正常删除返回成功")
         void shouldDeleteSuccessfully() throws Exception {
+            when(bucketService.headBucket("my-bucket")).thenReturn(ownedBucket(1L));
             doNothing().when(bucketService).deleteBucket("my-bucket");
 
             mockMvc.perform(delete("/{bucket}", "my-bucket")
+                            .header("X-User-Id", "1")
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200));
         }
+
+        @Test
+        @DisplayName("非归属人删除返回 403")
+        void shouldRejectNonOwner() throws Exception {
+            when(bucketService.headBucket("my-bucket")).thenReturn(ownedBucket(1L));
+
+            mockMvc.perform(delete("/{bucket}", "my-bucket")
+                            .header("X-User-Id", "2")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.errorCode").value("AccessDenied"));
+        }
+
+        @Test
+        @DisplayName("缺少用户身份返回 403")
+        void shouldRejectMissingIdentity() throws Exception {
+            when(bucketService.headBucket("my-bucket")).thenReturn(ownedBucket(1L));
+
+            mockMvc.perform(delete("/{bucket}", "my-bucket")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    private static BucketInfo ownedBucket(Long ownerUserId) {
+        BucketInfo bucket = new BucketInfo();
+        bucket.setId(1L);
+        bucket.setBucketName("my-bucket");
+        bucket.setOwnerUserId(ownerUserId);
+        return bucket;
     }
 
     // ── GET /admin/objects JSON ──────────────────────────────────
@@ -145,10 +180,7 @@ class BucketControllerTest {
         @Test
         @DisplayName("正常返回文件列表包含文件与文件夹")
         void shouldReturnFilesAndFolders() throws Exception {
-            BucketInfo bucket = new BucketInfo();
-            bucket.setId(1L);
-            bucket.setBucketName("my-bucket");
-            when(bucketService.headBucket("my-bucket")).thenReturn(bucket);
+            when(bucketService.headBucket("my-bucket")).thenReturn(ownedBucket(1L));
 
             ObjectInfo obj = new ObjectInfo();
             obj.setId(100L);
@@ -165,6 +197,7 @@ class BucketControllerTest {
             when(objectInfoMapper.selectPage(any(), any())).thenReturn(page);
 
             mockMvc.perform(get("/admin/objects")
+                            .header("X-User-Id", "1")
                             .accept(MediaType.APPLICATION_JSON)
                             .param("bucketName", "my-bucket")
                             .param("prefix", "docs/")
@@ -188,10 +221,7 @@ class BucketControllerTest {
         @Test
         @DisplayName("有 continuationToken 时返回分页结果")
         void shouldRespectContinuationToken() throws Exception {
-            BucketInfo bucket = new BucketInfo();
-            bucket.setId(1L);
-            bucket.setBucketName("my-bucket");
-            when(bucketService.headBucket("my-bucket")).thenReturn(bucket);
+            when(bucketService.headBucket("my-bucket")).thenReturn(ownedBucket(1L));
 
             com.baomidou.mybatisplus.extension.plugins.pagination.Page<ObjectInfo> page =
                     new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 1001);
@@ -200,6 +230,7 @@ class BucketControllerTest {
             when(objectInfoMapper.selectPage(any(), any())).thenReturn(page);
 
             mockMvc.perform(get("/admin/objects")
+                            .header("X-User-Id", "1")
                             .accept(MediaType.APPLICATION_JSON)
                             .param("bucketName", "my-bucket")
                             .param("continuationToken", "last-key.txt"))

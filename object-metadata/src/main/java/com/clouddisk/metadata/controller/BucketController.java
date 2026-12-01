@@ -24,6 +24,7 @@ public class BucketController {
 
     private final BucketService bucketService;
     private final ObjectInfoMapper objectInfoMapper;
+    private final com.clouddisk.metadata.security.BucketOwnershipGuard ownershipGuard;
 
     /**
      * CreateBucket — PUT /{bucket}
@@ -72,7 +73,11 @@ public class BucketController {
      * DeleteBucket — DELETE /{bucket}
      */
     @DeleteMapping("/{bucket}")
-    public ResponseEntity<Result<Void>> deleteBucket(@PathVariable String bucket) {
+    public ResponseEntity<Result<Void>> deleteBucket(
+            @PathVariable String bucket,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+
+        ownershipGuard.requireOwner(bucket, userId);
         bucketService.deleteBucket(bucket);
         return ResponseEntity.ok(Result.success());
     }
@@ -81,8 +86,11 @@ public class BucketController {
      * HeadBucket — HEAD /{bucket}
      */
     @RequestMapping(value = "/{bucket}", method = RequestMethod.HEAD)
-    public ResponseEntity<Void> headBucket(@PathVariable String bucket) {
-        bucketService.headBucket(bucket);
+    public ResponseEntity<Void> headBucket(
+            @PathVariable String bucket,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+
+        ownershipGuard.requireOwner(bucket, userId);
         return ResponseEntity.ok().build();
     }
 
@@ -96,10 +104,11 @@ public class BucketController {
             @RequestParam(required = false) String delimiter,
             @RequestParam(value = "max-keys", defaultValue = "1000") int maxKeys, // BusinessConstants.DEFAULT_MAX_KEYS
             @RequestParam(value = "continuation-token", required = false) String continuationToken,
-            @RequestHeader(value = "Accept", defaultValue = "application/xml") String accept) {
+            @RequestHeader(value = "Accept", defaultValue = "application/xml") String accept,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
 
-        // 查询 Bucket
-        BucketInfo bucketInfo = bucketService.headBucket(bucket);
+        // 查询 Bucket（同时校验归属）
+        BucketInfo bucketInfo = ownershipGuard.requireOwner(bucket, userId);
 
         // 查询对象列表
         LambdaQueryWrapper<ObjectInfo> wrapper = new LambdaQueryWrapper<ObjectInfo>()
@@ -182,9 +191,10 @@ public class BucketController {
             @RequestParam(required = false) String prefix,
             @RequestParam(required = false) String delimiter,
             @RequestParam(defaultValue = "1000") int maxKeys,
-            @RequestParam(value = "continuationToken", required = false) String continuationToken) {
+            @RequestParam(value = "continuationToken", required = false) String continuationToken,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
 
-        BucketInfo bucketInfo = bucketService.headBucket(bucketName);
+        BucketInfo bucketInfo = ownershipGuard.requireOwner(bucketName, userId);
 
         LambdaQueryWrapper<ObjectInfo> wrapper = new LambdaQueryWrapper<ObjectInfo>()
                 .eq(ObjectInfo::getBucketId, bucketInfo.getId())
