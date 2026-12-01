@@ -268,6 +268,17 @@ Key resource allocations (from docker-compose.yml):
 - **object-storage**: 512M, JVM `-Xms128m -Xmx256m`
 - **object-metadata**: 512M, JVM `-Xms128m -Xmx256m`
 
+### Benchmarks
+
+- Run `benchmark/scripts/prepare.sh` before any suite: it seeds `test-benchmark/1..50.bin`
+  (the baseline HEAD) and the hotkey reference file. Without it, baseline HEAD samplers 404.
+- Instant-upload samplers must send `x-cloud-disk-md5`; otherwise the server takes the normal
+  write path (201) and the "instant" assertion never passes. 03/06 set it via `__digest`.
+- JMeter's `Equals` with several patterns is AND, not OR. Use a single regex pattern with
+  `Matches` (`20[01]`) for "either" assertions — 03 does this now.
+- Spike test 503s on `POST /login` and auth latency misses are observations of capacity
+  (bcrypt + 500 concurrent auth), not regressions to chase.
+
 ### Tests
 
 每个模块的单元测试都在 `src/test/java`，`mvn -o test` 115 项：

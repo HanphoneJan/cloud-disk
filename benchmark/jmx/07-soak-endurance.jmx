@@ -183,10 +183,10 @@
           <boolProp name="TransactionController.includeTimers">false</boolProp><boolProp name="TransactionController.parent">true</boolProp>
         </TransactionController>
         <hashTree>
-          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="HEAD /{bucket}/perf-t0-i0.bin" enabled="true">
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="HEAD /{bucket}/1.bin" enabled="true">
             <stringProp name="HTTPSampler.domain">${HOST}</stringProp><stringProp name="HTTPSampler.port">${PORT}</stringProp>
             <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
-            <stringProp name="HTTPSampler.path">/${BUCKET}/perf-t0-i0.bin</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/1.bin</stringProp>
             <stringProp name="HTTPSampler.method">HEAD</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           </HTTPSamplerProxy><hashTree/>
         </hashTree>
