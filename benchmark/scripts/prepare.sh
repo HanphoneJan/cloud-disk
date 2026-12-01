@@ -64,6 +64,18 @@ curl -s -X PUT "$GATEWAY_URL/test-benchmark/hotkey-ref.bin" \
     --data-binary @/tmp/hotkey-ref.bin > /dev/null
 log_info "  Reference file uploaded (primed instant-upload cache)"
 
+# --- Step 5b: Seed baseline objects ---
+# 01-baseline-latency.jmx 的 Phase1 会 HEAD /test-benchmark/${__threadNum}.bin，
+# 这些对象必须提前存在，否则那 20 次采样全是 404。
+log_info "Step 5b: Seeding baseline objects 1..50.bin..."
+for i in $(seq 1 50); do
+    curl -s -o /dev/null -X PUT "$GATEWAY_URL/test-benchmark/${i}.bin" \
+        -H "$AUTH_HEADER" \
+        -H "Content-Type: application/octet-stream" \
+        --data-binary @"$SCRIPT_DIR/../data/1kb.bin"
+done
+log_info "  Baseline objects seeded"
+
 # --- Step 6: Health check ---
 log_info "Step 6: Running health check..."
 curl -s "$GATEWAY_URL/health" 2>/dev/null && echo ""

@@ -279,6 +279,11 @@ Key resource allocations (from docker-compose.yml):
 
 端到端另跑 `scripts/s3/smoke.py` / `negative.py`（见 `docs/s3-sigv4.md`），单测不替代它。
 
+### Two production gotchas
+
+- **Sentinel's default block handler is broken on Spring 6.1.** `sentinel-spring-cloud-gateway-adapter` 1.8.6 calls `ServerResponse.status(HttpStatus)`, which no longer exists → a rate-limited request becomes 500 instead of 429. `gateway/application.yml` therefore sets `spring.cloud.sentinel.scg.fallback` (mode `response`, status 429). Don't delete it to "simplify" the config.
+- **Existing MySQL volumes are missing columns that `sql/init.sql` gained later**, because the init scripts only run on an empty volume. Two known ones: `access_key` (whole table) and `share_link.user_id`. Symptoms are 500s from `/api/access-keys` and every share endpoint (`Unknown column 'user_id'`). Apply the DDL from `docs/s3-sigv4.md` / `sql/init.sql` and restart `object-metadata` — ShardingSphere caches table metadata, so an `ALTER` alone is not enough.
+
 ### Database
 
 - Main schema: `sql/init.sql` — `user_info`, `bucket_info`, `object_info`, `multipart_upload`, `outbox_table`, `share_link`, `access_key`（机器客户端的 AK/SK；已有库需要手工补建，见 `docs/s3-sigv4.md`）

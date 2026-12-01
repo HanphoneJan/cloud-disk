@@ -31,6 +31,17 @@ spring:
         dashboard: ${SENTINEL_DASHBOARD:localhost:38858}
         port: 38719
       eager: true
+      # 触发限流时的响应。Sentinel 1.8.6 自带的 DefaultBlockRequestHandler 用了
+      # Spring 6.0 以前的 ServerResponse.status(HttpStatus)，在 Spring 6.1 下会
+      # NoSuchMethodError，被限流的请求变成 500。换成内置的 response fallback，
+      # 走 ServerResponse.status(int)，与服务端版本兼容。
+      scg:
+        fallback:
+          mode: response
+          response-status: 429
+          content-type: application/json
+          response-body: '{"code":429,"message":"Too Many Requests","errorCode":"Throttling"}'
+
     gateway:
       httpclient:
         connect-timeout: 5000

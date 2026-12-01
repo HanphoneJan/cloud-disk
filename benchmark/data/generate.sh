@@ -21,6 +21,7 @@ dd if=/dev/urandom of="$DATA_DIR/100mb.bin" bs=1M count=100 2>/dev/null
 # Generate unique file content for each virtual user (to avoid instant upload cache hit)
 # We'll create 100 pre-generated unique 1KB files
 echo "Generating 100 unique 1KB files..."
+mkdir -p "$DATA_DIR/unique"
 for i in $(seq 1 100); do
     echo "file-$i-$(date +%s%N)" | dd of="$DATA_DIR/unique/1kb-$i.bin" bs=1024 count=1 2>/dev/null
 done

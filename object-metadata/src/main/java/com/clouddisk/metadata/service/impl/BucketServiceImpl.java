@@ -26,13 +26,26 @@ public class BucketServiceImpl implements BucketService {
 
     @Override
     public BucketInfo createBucket(String bucketName, String region, String storageType, Long userId) {
-        // 检查 Bucket 是否已存在
+        // 按名字查，不带状态条件：被删过的桶还占着 bucket_name 的唯一索引。
+        // 只查 ACTIVE 会在复活同名桶时撞唯一键，直接 500。
         BucketInfo existing = bucketInfoMapper.selectOne(
                 new LambdaQueryWrapper<BucketInfo>()
-                        .eq(BucketInfo::getBucketName, bucketName)
-                        .eq(BucketInfo::getStatus, BucketInfo.Status.ACTIVE));
+                        .eq(BucketInfo::getBucketName, bucketName));
         if (existing != null) {
-            throw new BucketAlreadyExistsException(bucketName);
+            if (existing.getStatus() == BucketInfo.Status.ACTIVE) {
+                throw new BucketAlreadyExistsException(bucketName);
+            }
+            // DELETED 的桶：复用这一行复活。删桶时要求桶为空，所以用量从 0 起算。
+            existing.setStatus(BucketInfo.Status.ACTIVE);
+            existing.setOwnerUserId(userId != null ? userId : 1L);
+            existing.setRegion(region != null ? region : BusinessConstants.DEFAULT_REGION);
+            existing.setStorageType(storageType != null ? storageType : "MINIO");
+            existing.setUsedBytes(0L);
+            bucketInfoMapper.updateById(existing);
+            redissonClient.getBucket(RedisKeyConstants.KEY_BUCKETS_LIST + existing.getOwnerUserId())
+                    .delete();
+            log.info("Bucket 已复活: name={}, id={}", bucketName, existing.getId());
+            return existing;
         }
 
         BucketInfo bucket = new BucketInfo();
