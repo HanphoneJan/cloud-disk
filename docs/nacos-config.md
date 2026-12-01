@@ -44,6 +44,8 @@
 ```
 
 > `resource` 必须是 `gateway/src/main/resources/application.yml` 里的 **route id**，不是 URL 路径，也不是后端地址。网关适配器按 route id 找规则，名字对不上不会报错，只是不生效 —— gateway 启动后会把对不上的规则打成 warn 日志（`matches no route id`）。
+>
+> Nacos 上的规则按资源名覆盖默认规则里的同名项，没提到的资源继续用默认值。所以一份过期的配置（比如还写着改名前的 id）最多只影响自己声明的那几条，不会把整套默认保护一起冲掉。
 
 ## 2. 使用方法
 

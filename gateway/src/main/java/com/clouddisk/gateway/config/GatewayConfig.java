@@ -22,6 +22,7 @@ import org.springframework.context.event.EventListener;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -69,6 +70,12 @@ public class GatewayConfig {
      * {@link #warnOnUnmatchedRuleResources()}。
      */
     private void loadDefaultRules() {
+        Set<GatewayFlowRule> rules = defaultRules();
+        GatewayRuleManager.loadRules(rules);
+        log.info("Loaded {} default Sentinel gateway flow rules", rules.size());
+    }
+
+    private Set<GatewayFlowRule> defaultRules() {
         Set<GatewayFlowRule> rules = new HashSet<>();
         // PUT / DELETE / POST（PutObject、DeleteObject、CopyObject…）
         rules.add(new GatewayFlowRule("object-storage-write")
@@ -86,8 +93,29 @@ public class GatewayConfig {
         rules.add(new GatewayFlowRule("list-objects")
                 .setCount(50)
                 .setIntervalSec(1));
-        GatewayRuleManager.loadRules(rules);
-        log.info("Loaded {} default Sentinel gateway flow rules", rules.size());
+        return rules;
+    }
+
+    /**
+     * Nacos 上的规则按资源名覆盖基线，而不是整体替换。
+     * 整体替换时，一份过期的 sentinel-rules.json（比如还挂着改名前的 route id）
+     * 会把没提到的路由一起冲掉，限流静默消失；按资源名合并后，
+     * 它最多只影响自己声明的那几条，对不上的由启动自检打 warn。
+     */
+    private void applyNacosRules(List<GatewayFlowRule> nacosRules) {
+        if (nacosRules == null || nacosRules.isEmpty()) {
+            return;
+        }
+        Set<String> overridden = nacosRules.stream()
+                .map(GatewayFlowRule::getResource)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<GatewayFlowRule> merged = defaultRules();
+        merged.removeIf(rule -> overridden.contains(rule.getResource()));
+        merged.addAll(nacosRules);
+        GatewayRuleManager.loadRules(merged);
+        log.info("Applied {} Sentinel gateway rules ({} from Nacos, rest defaults)",
+                merged.size(), nacosRules.size());
     }
 
     /**
@@ -141,14 +169,9 @@ public class GatewayConfig {
         NacosDataSource<List<GatewayFlowRule>> dataSource =
                 new NacosDataSource<>(props, GROUP, DATA_ID, converter);
 
-        // 首次加载 Nacos 上的规则（如果存在则覆盖默认规则）
+        // 首次加载 Nacos 上的规则（按资源名覆盖默认规则）
         try {
-            List<GatewayFlowRule> nacosRules = dataSource.loadConfig();
-            if (nacosRules != null && !nacosRules.isEmpty()) {
-                Set<GatewayFlowRule> ruleSet = new HashSet<>(nacosRules);
-                GatewayRuleManager.loadRules(ruleSet);
-                log.info("Loaded {} Sentinel rules from Nacos", ruleSet.size());
-            }
+            applyNacosRules(dataSource.loadConfig());
         } catch (Exception e) {
             log.warn("Could not load Sentinel rules from Nacos, keeping defaults: {}", e.getMessage());
         }
@@ -157,11 +180,7 @@ public class GatewayConfig {
         dataSource.getProperty().addListener(new PropertyListener<List<GatewayFlowRule>>() {
             @Override
             public void configUpdate(List<GatewayFlowRule> ruleList) {
-                if (ruleList != null && !ruleList.isEmpty()) {
-                    Set<GatewayFlowRule> ruleSet = new HashSet<>(ruleList);
-                    GatewayRuleManager.loadRules(ruleSet);
-                    log.info("Sentinel rules updated from Nacos: {} rules loaded", ruleSet.size());
-                }
+                applyNacosRules(ruleList);
             }
 
             @Override

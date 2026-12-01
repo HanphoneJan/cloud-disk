@@ -220,7 +220,7 @@ All keys defined in [RedisKeyConstants](common/src/main/java/com/clouddisk/commo
 - `.env` at repo root sets `JAVA_HOME` (never committed; `.env.example` is the template)
 - Each module has its own `application.yml`; there is no `spring.profiles.active` switch
 - Service discovery via Nacos; all services read `NACOS_SERVER` env var (defaults to `localhost:38848`)
-- Sentinel rules loaded from Nacos config `sentinel-rules.json` with hardcoded fallback. **Rule resource names are gateway route ids** (`object-storage-write`, `multipart-uploads`, `object-storage-get`, `list-objects`), not URL paths — a mismatch is silent (the rule just never fires), so `GatewayConfig` warns at startup (`matches no route id`) when a rule matches no declared route.
+- Sentinel rules loaded from Nacos config `sentinel-rules.json`; hardcoded defaults are the baseline and Nacos rules **override them per resource name** (never wholesale, so a stale config can't wipe protection). **Rule resource names are gateway route ids** (`object-storage-write`, `multipart-uploads`, `object-storage-get`, `list-objects`), not URL paths — a mismatch is silent (the rule just never fires), so `GatewayConfig` warns at startup (`matches no route id`) when a rule matches no declared route.
 
 ### Infrastructure (Docker Compose)
 
