@@ -462,7 +462,7 @@ public class UserController {
     - StripPrefix=0
 ```
 
-同时也需要在 `GatewayConfig.java` 中添加对应的 Sentinel 限流规则（如果需要）。
+同时也需要在 `GatewayConfig.java` 中添加对应的 Sentinel 限流规则（如果需要）。规则的资源名必须是上面那个 `id`（`admin-users`），写路径或后端地址都不会命中，而且不会报错。
 
 ### 4.4 编译验证
 

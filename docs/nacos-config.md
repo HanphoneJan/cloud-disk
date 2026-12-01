@@ -13,7 +13,14 @@
 ```json
 [
   {
-    "resource": "object-storage-put",
+    "resource": "object-storage-write",
+    "count": 200.0,
+    "intervalSec": 1,
+    "controlBehavior": 0,
+    "maxQueueingTimeoutMs": 500
+  },
+  {
+    "resource": "multipart-uploads",
     "count": 200.0,
     "intervalSec": 1,
     "controlBehavior": 0,
@@ -27,7 +34,7 @@
     "maxQueueingTimeoutMs": 500
   },
   {
-    "resource": "object-storage-list",
+    "resource": "list-objects",
     "count": 50.0,
     "intervalSec": 1,
     "controlBehavior": 0,
@@ -35,6 +42,8 @@
   }
 ]
 ```
+
+> `resource` 必须是 `gateway/src/main/resources/application.yml` 里的 **route id**，不是 URL 路径，也不是后端地址。网关适配器按 route id 找规则，名字对不上不会报错，只是不生效 —— gateway 启动后会把对不上的规则打成 warn 日志（`matches no route id`）。
 
 ## 2. 使用方法
 
@@ -53,6 +62,9 @@
 ## 4. 回退机制
 
 如果 Nacos 不可用或 `sentinel-rules.json` 配置不存在，gateway 会使用硬编码的默认规则：
-- `object-storage-put`: 200 QPS
+- `object-storage-write`: 200 QPS
+- `multipart-uploads`: 200 QPS
 - `object-storage-get`: 100 QPS
-- `object-storage-list`: 50 QPS
+- `list-objects`: 50 QPS
+
+每个 route id 单独计数，所以写入方向实际是 400 QPS（普通写 200 + 分片 200）；要卡总写入量得用 Sentinel 的自定义 API 分组把几条路由并到一个资源名下。
