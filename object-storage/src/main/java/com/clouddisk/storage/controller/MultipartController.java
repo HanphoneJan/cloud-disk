@@ -4,6 +4,8 @@ import com.clouddisk.common.dto.Result;
 import com.clouddisk.storage.dto.CompleteMultipartUploadRequest;
 import com.clouddisk.common.sigv4.S3RequestMarker;
 import com.clouddisk.storage.dto.UploadInitResponse;
+import com.clouddisk.storage.util.S3Xml;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.clouddisk.storage.service.MultipartUploadService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ import java.util.Map;
 public class MultipartController {
 
     private final MultipartUploadService multipartUploadService;
+    private final ObjectMapper objectMapper;
 
     /**
      * CreateMultipartUpload — 初始化分片上传
@@ -108,8 +111,14 @@ public class MultipartController {
             @PathVariable String bucket,
             @PathVariable String objectKey,
             @RequestParam String uploadId,
-            @RequestBody CompleteMultipartUploadRequest body,
+            @RequestBody String rawBody,
             HttpServletRequest request) throws Exception {
+
+        // boto3 给这个接口发 application/octet-stream，Spring 的 XML 转换器选不到，
+        // 所以自己判形状再解析
+        CompleteMultipartUploadRequest body = S3Xml.looksLikeXml(rawBody)
+                ? S3Xml.completeMultipart(rawBody)
+                : objectMapper.readValue(rawBody, CompleteMultipartUploadRequest.class);
 
         UploadInitResponse result = multipartUploadService.completeMultipartUpload(
                 bucket, objectKey, uploadId, body);

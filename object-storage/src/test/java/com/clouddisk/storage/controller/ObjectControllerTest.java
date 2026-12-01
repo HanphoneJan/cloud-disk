@@ -35,7 +35,7 @@ class ObjectControllerTest {
     void setUp() {
         objectService = mock(ObjectService.class);
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new ObjectController(objectService))
+                .standaloneSetup(new ObjectController(objectService, new com.fasterxml.jackson.databind.ObjectMapper()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();

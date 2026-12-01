@@ -120,6 +120,29 @@ CREATE TABLE IF NOT EXISTS access_key (
 `aws-cli s3 cp/ls/rm` 与 boto3 以 `--endpoint-url http://localhost:38080` 全部通过；
 错签名/过期/越权三个负例被拒且错误码正确；JWT 老路径与离线包行为不变。
 
+### 实测记录（2026-12，compose 全栈 + 网关 38080）
+
+- boto3（`scripts/s3/smoke.py`）：建桶 / HEAD 桶 / 上传 / HEAD 对象 / 下载 / 列对象 /
+  复制 / 分片上传（10 MiB，两段）/ 删除，9 项全过。
+- aws-cli 1.46.3：`s3 cp`（含 `dir/` 嵌套 key）、`s3 ls`（含 `PRE dir2/`）、
+  `s3 ls --recursive`、`s3 cp` 下载、`s3 rm`、`s3 mb` / `s3 rb` / `s3api head-bucket`
+  全部通过。
+- 负例（`scripts/s3/negative.py`）：错误密钥 403 `SignatureDoesNotMatch`、
+  越权 Bucket 403 `AccessDenied`、无认证 401（网关 JWT）。
+- 单测：`mvn -o test` 88 项全绿（common 16 / storage 38 / metadata 34）。
+
+### 实测中修掉的三处
+
+1. **CompleteMultipartUpload 415**：boto3 给这个接口发的 Content-Type 是
+   `application/octet-stream`，Spring 选不到 XML 转换器。改成按 body 形状解析
+   （`S3Xml`），不再依赖 Content-Type。
+2. **`aws s3 ls` 报 `list index out of range`**：库里 key 带前导斜杠，delimiter
+   在首位切出空前缀 `<Prefix></Prefix>`。改成按「去掉前导斜杠的 key」计算公共前缀，
+   并把目录项从 `Contents` 里剔除。
+3. **`s3 rb --force` 立刻 `BucketNotEmpty`**：对象索引是 outbox 异步补的，
+   删完对象马上删桶会赶上索引还没翻转。稍等重试即可（S3 是强一致的，这里是
+   架构上的最终一致，不是 bug）。
+
 ## 风险
 
 - **302 与 SDK**：boto3 会跟 302，并把 `Authorization` 带到 MinIO，被 MinIO 拒。

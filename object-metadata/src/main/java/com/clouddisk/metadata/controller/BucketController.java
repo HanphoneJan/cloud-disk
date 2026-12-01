@@ -166,6 +166,28 @@ public class BucketController {
             objects = objects.subList(0, maxKeys);
         }
 
+        // delimiter 语义：目录项只出现在 CommonPrefixes 里，不能再混进 Contents
+        Set<String> visiblePrefixes = new TreeSet<>();
+        Set<String> dbPrefixes = new TreeSet<>();
+        String visiblePrefix = prefix == null ? "" : prefix;
+        if (delimiter != null && !delimiter.isBlank()) {
+            for (ObjectInfo obj : objects) {
+                String visibleKey = s3Key(obj.getObjectKey());
+                if (!visibleKey.startsWith(visiblePrefix)) {
+                    continue;
+                }
+                String suffix = visibleKey.substring(visiblePrefix.length());
+                int delimIdx = suffix.indexOf(delimiter);
+                if (delimIdx >= 0) {
+                    String cp = visiblePrefix + suffix.substring(0, delimIdx + 1);
+                    visiblePrefixes.add(cp);
+                    dbPrefixes.add("/" + cp);
+                }
+            }
+            objects.removeIf(obj -> dbPrefixes.stream().anyMatch(
+                    cp -> obj.getObjectKey().startsWith(cp) && !obj.getObjectKey().equals(cp)));
+        }
+
         // 构建 S3 标准 XML 响应
         StringBuilder xml = new StringBuilder();
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -174,7 +196,7 @@ public class BucketController {
         if (prefix != null) xml.append("<Prefix>").append(escapeXml(prefix)).append("</Prefix>");
         xml.append("<MaxKeys>").append(maxKeys).append("</MaxKeys>");
         xml.append("<IsTruncated>").append(isTruncated).append("</IsTruncated>");
-        xml.append("<KeyCount>").append(objects.size()).append("</KeyCount>");
+        xml.append("<KeyCount>").append(objects.size() + visiblePrefixes.size()).append("</KeyCount>");
 
         for (ObjectInfo obj : objects) {
             xml.append("<Contents>");
@@ -187,30 +209,15 @@ public class BucketController {
         }
 
         // 截断时给一个不透明的续页 token（客户端原样带回即可）
-        if (isTruncated) {
+        if (isTruncated && !objects.isEmpty()) {
             String nextToken = objects.get(objects.size() - 1).getObjectKey();
             xml.append("<NextContinuationToken>").append(escapeXml(nextToken))
                     .append("</NextContinuationToken>");
         }
 
-        // CommonPrefixes：按 delimiter 模拟目录层次，输出同样去掉前导斜杠
-        if (delimiter != null && !delimiter.isBlank()) {
-            Set<String> matchedPrefixes = new TreeSet<>();
-            for (ObjectInfo obj : objects) {
-                String key = obj.getObjectKey();
-                if (dbPrefix != null && !key.startsWith(dbPrefix)) continue;
-                String suffix = key.substring(dbPrefix != null ? dbPrefix.length() : 0);
-                int delimIdx = suffix.indexOf(delimiter);
-                if (delimIdx >= 0) {
-                    matchedPrefixes.add((dbPrefix != null ? dbPrefix : "") + suffix.substring(0, delimIdx + 1));
-                }
-            }
-            for (String cp : matchedPrefixes) {
-                xml.append("<CommonPrefixes><Prefix>").append(escapeXml(s3Key(cp)))
-                        .append("</Prefix></CommonPrefixes>");
-            }
-            objects.removeIf(obj -> matchedPrefixes.stream().anyMatch(
-                    cp -> obj.getObjectKey().startsWith(cp) && !obj.getObjectKey().equals(cp)));
+        for (String cp : visiblePrefixes) {
+            xml.append("<CommonPrefixes><Prefix>").append(escapeXml(cp))
+                    .append("</Prefix></CommonPrefixes>");
         }
 
         xml.append("</ListBucketResult>");

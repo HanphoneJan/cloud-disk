@@ -33,7 +33,7 @@ class MultipartControllerTest {
     void setUp() {
         multipartUploadService = mock(MultipartUploadService.class);
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new MultipartController(multipartUploadService))
+                .standaloneSetup(new MultipartController(multipartUploadService, new com.fasterxml.jackson.databind.ObjectMapper()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();

@@ -7,6 +7,8 @@ import com.clouddisk.common.exception.BaseException;
 import com.clouddisk.storage.dto.DeleteObjectsRequest;
 import com.clouddisk.storage.dto.PresignedUrlResponse;
 import com.clouddisk.storage.dto.UploadInitResponse;
+import com.clouddisk.storage.util.S3Xml;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.clouddisk.storage.service.ObjectService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ import java.util.Map;
 public class ObjectController {
 
     private final ObjectService objectService;
+    private final ObjectMapper objectMapper;
 
     /** PutObject — PUT /{bucket}/{*objectKey} */
     @PutMapping("/{bucket}/{*objectKey}")
@@ -158,12 +161,20 @@ public class ObjectController {
     @PostMapping(value = "/{bucket}", params = "delete")
     public ResponseEntity<?> deleteObjects(
             @PathVariable String bucket,
-            @RequestBody DeleteObjectsRequest body,
-            HttpServletRequest request) {
+            @RequestBody String rawBody,
+            HttpServletRequest request) throws java.io.IOException {
 
-        List<String> keys = body.getObjects().stream()
-                .map(DeleteObjectsRequest.ObjectKey::getKey)
-                .toList();
+        // 同样按内容形状解析：S3 客户端发 XML，管理台发 JSON
+        List<String> keys;
+        if (S3Xml.looksLikeXml(rawBody)) {
+            keys = S3Xml.deleteKeys(rawBody);
+        } else {
+            DeleteObjectsRequest parsed =
+                    objectMapper.readValue(rawBody, DeleteObjectsRequest.class);
+            keys = parsed.getObjects().stream()
+                    .map(DeleteObjectsRequest.ObjectKey::getKey)
+                    .toList();
+        }
 
         List<String> deleted = objectService.deleteObjects(bucket, keys);
         if (S3RequestMarker.isS3(request)) {

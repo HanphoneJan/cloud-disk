@@ -93,9 +93,17 @@ def get_object(s3):
 
 @step("list_objects_v2")
 def list_objects_v2(s3):
-    r = s3.list_objects_v2(Bucket=BUCKET, Prefix="hello")
-    keys = [o["Key"] for o in r.get("Contents", [])]
-    assert "hello.txt" in keys, keys
+    # 索引由 outbox 消费异步补齐，刚上传完可能还没出现；重试几秒是正常的
+    import time
+
+    keys = []
+    for _ in range(20):
+        r = s3.list_objects_v2(Bucket=BUCKET, Prefix="hello")
+        keys = [o["Key"] for o in r.get("Contents", [])]
+        if "hello.txt" in keys:
+            return
+        time.sleep(0.5)
+    raise AssertionError(f"hello.txt 未出现在列表里: {keys}")
 
 
 @step("copy_object")
