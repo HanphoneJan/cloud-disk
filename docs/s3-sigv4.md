@@ -39,34 +39,41 @@
 
 ### M2 AK/SK
 
-- [ ] `sql/init.sql` 新增 `access_key`（`user_id`、`access_key`、`secret_cipher`、
-  `status`、`created_at`）
-- [ ] `object-metadata` 提供 `GET/POST/DELETE /api/access-keys`（JWT 保护，只能看自己的）
-- [ ] SK 用 AES-GCM 加密存储，主密钥 `S3_KEY_ENCRYPTION_SECRET`（32 字节，缺失即启动失败）；
+- [x] `sql/init.sql` 新增 `access_key`（`user_id`、`access_key`、`secret_cipher`、
+  `status`、`created_at`、`revoked_at`）
+- [x] `object-metadata` 提供 `GET/POST/DELETE /api/access-keys`（JWT 保护，只能看自己的；
+  secret 只在创建响应里出现一次）
+- [x] SK 用 AES-GCM 加密存储，主密钥 `S3_KEY_ENCRYPTION_SECRET`（缺失即启动失败）；
   SK 不能 hash —— 验签要用原文算 HMAC
-- [ ] `object-storage` 只读该表，结果缓存 `s3:ak:{accessKey}` 5 分钟；吊销时主动删缓存
+- [x] `object-storage` 只读该表（`StorageCredentialProvider`）
+- 落地差异：AK → SK 的缓存没有放 Redis，而是放在 `SigV4AuthFilter` 的进程内
+  `ConcurrentHashMap`（TTL 5 分钟）。理由是不必为每个 S3 请求打一次 Redis；
+  代价与 Redis 方案相同：吊销后各实例最多沿用旧密钥 5 分钟。
 
 ### M3 SigV4 验签器
 
-- [ ] `common/.../sigv4/`：`SigV4Request`、`CanonicalRequest`、`SigV4Verifier`
-- [ ] 两种入口：Authorization 头（`AWS4-HMAC-SHA256 Credential=…, SignedHeaders=…, Signature=…`）
+- [x] `common/.../sigv4/`：`SigV4Auth`、`SigV4CanonicalRequest`、`SigV4Verifier`
+- [x] 两种入口：Authorization 头（`AWS4-HMAC-SHA256 Credential=…, SignedHeaders=…, Signature=…`）
   与 presign query（`X-Amz-Algorithm…`）
-- [ ] 细节：S3 的 URI 规范化**不做**二次编码；query 按 key 排序；header 名小写、值 trim；
+- [x] 细节：S3 的 URI 规范化**不做**二次编码；query 按 key 排序；header 名小写、值 trim；
   payload hash 取 `x-amz-content-sha256`（presign 默认 `UNSIGNED-PAYLOAD`）；
   `x-amz-date` 与本地时钟差 > 15 分钟回 `RequestTimeTooSkewed`；service 必须是 `s3`，
   region 接受任意值
-- [ ] 初版不重算 body 哈希（省掉一遍大文件 CPU），「接受客户端声明的 payload hash」写进
+- [x] 初版不重算 body 哈希（省掉一遍大文件 CPU），「接受客户端声明的 payload hash」写进
   《已知边界》
-- [ ] 单测用 AWS 官方 `aws-sig-v4-test-suite` 向量，不自造用例
+- [x] 单测用向量对拍：同一组请求先用 botocore 的 `S3SigV4Auth` 签出，再钉进 Java 测试
+  （`SigV4VerifierTest`，9 项）。比手抄官方向量更容易复核，也避免了自签自验。
 
 ### M4 接入
 
-- [ ] `AuthFilter`：`Authorization` 以 `AWS4-HMAC-SHA256 ` 开头，或 query 带
-  `X-Amz-Signature` 时跳过 JWT，其余不变
-- [ ] 网关路由加 `preserveHostHeader`（SigV4 签的是 Host，改了就验不过）
-- [ ] 两个服务各注册一个过滤器包装 `common` 的验签器，成功后用
-  `HttpServletRequestWrapper` 覆盖 `X-User-Id`
-- [ ] Sentinel 不需要改：SigV4 流量走同一批 route id
+- [x] `AuthFilter`：`Authorization` 以 `AWS4-HMAC-SHA256 ` 开头，或 query 里
+  `X-Amz-Algorithm=AWS4-HMAC-SHA256` 时跳过 JWT，其余不变。
+  刻意不认「只有 `X-Amz-Signature`」的请求 —— 那应当走 JWT 分支吃 401，
+  不能凭一个参数就跳过鉴权。
+- [x] 网关 `default-filters: PreserveHostHeader`（SigV4 签的是 Host，改了就验不过）
+- [x] `common` 的 `SigV4AuthFilter` 由两个服务自动注册（两者都扫 `com.clouddisk.common`），
+  验签成功用 `UserIdRequestWrapper` 覆盖 `X-User-Id`
+- [x] Sentinel 不需要改：SigV4 流量走同一批 route id
 
 ### M5 响应语义与兼容性
 
@@ -81,8 +88,32 @@
 | CreateMultipartUpload | JSON | `<InitiateMultipartUploadResult>` XML |
 | ListBuckets | owner 过滤的 JSON | `<ListAllMyBucketsResult>` XML |
 
-- [ ] 只在 SigV4 请求上切语义（request attribute 标记来源），JWT 路径的 JSON 契约不动
-- [ ] 修 `prefix` 前导斜杠：`prefix=dir/` 匹配不到 `/dir/a.txt`（《已知边界》§4）
+- [x] 只在 SigV4 请求上切语义（`S3RequestMarker` 标记来源），JWT 路径的 JSON 契约不动
+- [x] 修 `prefix` 前导斜杠：查询时补 `/`、输出时去掉；`continuation-token` 也接上了
+  （之前这个参数被忽略，超过 1000 个对象会翻不了页）
+- 落地差异：`ListParts` 与 `POST ?presigned-url` 仍是 JSON。前者 boto3 只在断点续传时用，
+  后者本就是给管理台用的接口，不影响 `aws s3 cp/ls/rm` 与 boto3 主路径。
+
+## 升级已有环境
+
+`access_key` 表在 `sql/init.sql` 里，但初始化脚本只在 **数据卷为空** 时执行。
+已经有数据的库需要手工补一次：
+
+```sql
+CREATE TABLE IF NOT EXISTS access_key (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    access_key VARCHAR(64) NOT NULL UNIQUE,
+    secret_cipher VARCHAR(512) NOT NULL,
+    status ENUM('ACTIVE','REVOKED') NOT NULL DEFAULT 'ACTIVE',
+    description VARCHAR(128),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at DATETIME NULL,
+    INDEX idx_access_key_user (user_id)
+) ENGINE=InnoDB;
+```
+
+两个业务服务都要有 `S3_KEY_ENCRYPTION_SECRET`，值必须一致；缺了服务起不来（故意的）。
 
 ## 验收
 

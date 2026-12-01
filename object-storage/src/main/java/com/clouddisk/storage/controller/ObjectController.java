@@ -1,6 +1,7 @@
 package com.clouddisk.storage.controller;
 
 import com.clouddisk.common.dto.Result;
+import com.clouddisk.common.sigv4.S3RequestMarker;
 import com.clouddisk.common.enums.S3ErrorCode;
 import com.clouddisk.common.exception.BaseException;
 import com.clouddisk.storage.dto.DeleteObjectsRequest;
@@ -19,6 +20,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -31,7 +34,7 @@ public class ObjectController {
 
     /** PutObject — PUT /{bucket}/{*objectKey} */
     @PutMapping("/{bucket}/{*objectKey}")
-    public ResponseEntity<Result<UploadInitResponse>> putObject(
+    public ResponseEntity<?> putObject(
             @PathVariable String bucket,
             @PathVariable String objectKey,
             @RequestHeader(value = "Content-Type", defaultValue = "application/octet-stream") String contentType,
@@ -41,6 +44,10 @@ public class ObjectController {
         UploadInitResponse result = objectService.putObject(
                 bucket, objectKey, contentType, request.getInputStream(),
                 request.getContentLengthLong(), md5Hash, userId);
+        if (S3RequestMarker.isS3(request)) {
+            // S3 的 PutObject：200 + ETag 头，无响应体
+            return ResponseEntity.ok().header("ETag", quoteEtag(result.getEtag())).build();
+        }
         if (result.isInstant()) {
             return ResponseEntity.ok(Result.success(result));
         }
@@ -59,18 +66,26 @@ public class ObjectController {
     @GetMapping("/{bucket}/{*objectKey}")
     public ResponseEntity<StreamingResponseBody> getObject(
             @PathVariable String bucket,
-            @PathVariable String objectKey) {
+            @PathVariable String objectKey,
+            HttpServletRequest request) {
 
-        try {
-            String url = objectService.getPresignedDownloadUrl(bucket, objectKey, 300);
-            return ResponseEntity.status(HttpStatus.FOUND)
-                    .location(URI.create(url))
-                    .body(outputStream -> {}); // 302 时 body 为空
-        } catch (UnsupportedOperationException e) {
-            log.warn("存储后端不支持预签名 URL，回退到代理下载: bucket={}, objectKey={}", bucket, objectKey);
+        // 机器客户端（SigV4）直出字节：SDK 不保证跟随 302，
+        // 跟了也会把 Authorization 带去 MinIO 而被拒。
+        if (!S3RequestMarker.isS3(request)) {
+            try {
+                String url = objectService.getPresignedDownloadUrl(bucket, objectKey, 300);
+                return ResponseEntity.status(HttpStatus.FOUND)
+                        .location(URI.create(url))
+                        .body(outputStream -> {}); // 302 时 body 为空
+            } catch (UnsupportedOperationException e) {
+                log.warn("存储后端不支持预签名 URL，回退到代理下载: bucket={}, objectKey={}", bucket, objectKey);
+            }
         }
 
-        // 回退到代理模式
+        return proxyGet(bucket, objectKey);
+    }
+
+    private ResponseEntity<StreamingResponseBody> proxyGet(String bucket, String objectKey) {
         com.clouddisk.storage.dto.ObjectData data = objectService.getObjectWithMeta(bucket, objectKey);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(
@@ -125,10 +140,14 @@ public class ObjectController {
 
     /** DeleteObject — DELETE /{bucket}/{*objectKey} */
     @DeleteMapping("/{bucket}/{*objectKey}")
-    public ResponseEntity<Result<Void>> deleteObject(
+    public ResponseEntity<?> deleteObject(
             @PathVariable String bucket,
-            @PathVariable String objectKey) {
+            @PathVariable String objectKey,
+            HttpServletRequest request) {
         objectService.deleteObject(bucket, objectKey);
+        if (S3RequestMarker.isS3(request)) {
+            return ResponseEntity.noContent().build();
+        }
         return ResponseEntity.ok(Result.success());
     }
 
@@ -137,15 +156,27 @@ public class ObjectController {
      * POST /{bucket}?delete
      */
     @PostMapping(value = "/{bucket}", params = "delete")
-    public ResponseEntity<Result<Map<String, List<String>>>> deleteObjects(
+    public ResponseEntity<?> deleteObjects(
             @PathVariable String bucket,
-            @RequestBody DeleteObjectsRequest request) {
+            @RequestBody DeleteObjectsRequest body,
+            HttpServletRequest request) {
 
-        List<String> keys = request.getObjects().stream()
+        List<String> keys = body.getObjects().stream()
                 .map(DeleteObjectsRequest.ObjectKey::getKey)
                 .toList();
 
         List<String> deleted = objectService.deleteObjects(bucket, keys);
+        if (S3RequestMarker.isS3(request)) {
+            StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+                    .append("<DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
+            for (String key : deleted) {
+                xml.append("<Deleted><Key>").append(escapeXml(key)).append("</Key></Deleted>");
+            }
+            xml.append("</DeleteResult>");
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_XML)
+                    .body(xml.toString());
+        }
         return ResponseEntity.ok(Result.success(Map.of("Deleted", deleted)));
     }
 
@@ -154,13 +185,27 @@ public class ObjectController {
      * PUT /{bucket}/{destKey}?x-copy-source=/{srcBucket}/{srcKey}
      */
     @PutMapping(value = "/{bucket}/{*objectKey}", headers = "x-copy-source")
-    public ResponseEntity<Result<Map<String, String>>> copyObject(
+    public ResponseEntity<?> copyObjectLegacy(
             @PathVariable String bucket,
             @PathVariable String objectKey,
-            @RequestHeader("x-copy-source") String copySource) {
+            @RequestHeader("x-copy-source") String copySource,
+            HttpServletRequest request) {
+        return copyObject(bucket, objectKey, copySource, request);
+    }
 
-        // 解析 x-copy-source: /{srcBucket}/{srcKey}
-        String path = copySource;
+    /** S3 客户端发的是 x-amz-copy-source，值是 URL 编码过的 /{srcBucket}/{srcKey}。 */
+    @PutMapping(value = "/{bucket}/{*objectKey}", headers = "x-amz-copy-source")
+    public ResponseEntity<?> copyObjectS3(
+            @PathVariable String bucket,
+            @PathVariable String objectKey,
+            @RequestHeader("x-amz-copy-source") String copySource,
+            HttpServletRequest request) {
+        return copyObject(bucket, objectKey, copySource, request);
+    }
+
+    private ResponseEntity<?> copyObject(String bucket, String objectKey,
+            String copySource, HttpServletRequest request) {
+        String path = URLDecoder.decode(copySource, StandardCharsets.UTF_8);
         if (path.startsWith("/")) path = path.substring(1);
         int slashIndex = path.indexOf('/');
         if (slashIndex <= 0) {
@@ -172,6 +217,14 @@ public class ObjectController {
         String srcKey = path.substring(slashIndex + 1);
 
         Map<String, String> result = objectService.copyObject(srcBucket, srcKey, bucket, objectKey);
+        if (S3RequestMarker.isS3(request)) {
+            String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<CopyObjectResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
+                    + "<LastModified>" + java.time.LocalDateTime.now(java.time.ZoneOffset.UTC) + "</LastModified>"
+                    + "<ETag>" + escapeXml(quoteEtag(result.get("etag"))) + "</ETag>"
+                    + "</CopyObjectResult>";
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(xml);
+        }
         return ResponseEntity.ok(Result.success(result));
     }
 
@@ -199,5 +252,16 @@ public class ObjectController {
         PresignedUrlResponse response = objectService.generatePresignedUrl(
                 bucket, objectKey, method.toUpperCase(), expiry);
         return ResponseEntity.ok(Result.success(response));
+    }
+
+    private static String quoteEtag(String etag) {
+        if (etag == null || etag.isBlank()) {
+            return "\"\"";
+        }
+        return etag.startsWith("\"") ? etag : "\"" + etag + "\"";
+    }
+
+    private static String escapeXml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

@@ -215,6 +215,19 @@ All keys defined in [RedisKeyConstants](common/src/main/java/com/clouddisk/commo
 - `object:info:{bucketName}:{objectKey}` — Object metadata cache (cleared on update)
 - `jwt:blacklist:{token}` — Revoked JWT tokens (TTL = remaining token lifetime)
 
+### Authentication model
+
+- Browser/admin-ui: JWT at the gateway (`AuthFilter`, order -100) → gateway injects `X-User-Id`.
+- Machine clients (`aws-cli`/boto3/rclone): S3 SigV4, verified **inside** `object-storage` and
+  `object-metadata` by `common`'s `SigV4AuthFilter`; the gateway skips JWT for
+  `Authorization: AWS4-HMAC-SHA256 …` or a full `X-Amz-Algorithm` presign query and must
+  `PreserveHostHeader` (the signature covers Host).
+- AK/SK live in `access_key` (SK AES-GCM encrypted, `S3_KEY_ENCRYPTION_SECRET`); issued via
+  `POST /api/access-keys`. Both services check `bucket_info.owner_user_id` (storage:
+  `BucketOwnerFilter`, metadata: `BucketOwnershipGuard`).
+- Design notes and the compatibility matrix: `docs/s3-sigv4.md`; smoke test:
+  `scripts/s3/smoke.py`.
+
 ### Configuration
 
 - `.env` at repo root sets `JAVA_HOME` (never committed; `.env.example` is the template)

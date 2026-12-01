@@ -16,6 +16,19 @@ CREATE TABLE IF NOT EXISTS user_info (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+-- Access Key（机器客户端 SigV4 用）
+CREATE TABLE IF NOT EXISTS access_key (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    access_key VARCHAR(64) NOT NULL UNIQUE,
+    secret_cipher VARCHAR(512) NOT NULL COMMENT 'AES-GCM 加密后的 SK，验签时要还原原文',
+    status ENUM('ACTIVE', 'REVOKED') NOT NULL DEFAULT 'ACTIVE',
+    description VARCHAR(128),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at DATETIME NULL,
+    INDEX idx_access_key_user (user_id)
+) ENGINE=InnoDB;
+
 -- Bucket 信息表
 CREATE TABLE IF NOT EXISTS bucket_info (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

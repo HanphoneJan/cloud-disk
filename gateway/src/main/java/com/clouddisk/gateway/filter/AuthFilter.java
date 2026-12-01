@@ -61,6 +61,13 @@ public class AuthFilter implements GlobalFilter, Ordered {
         String method = exchange.getRequest().getMethod().name();
         log.info("[GATEWAY-REQ] {} {}", method, path);
 
+        // 机器客户端走 SigV4：不认 Bearer，也不在这里注入身份。
+        // 验签与 X-User-Id 由 object-storage / object-metadata 的
+        // SigV4AuthFilter 完成（两边共用 common 里的实现）。
+        if (isSigV4Request(exchange)) {
+            return chain.filter(exchange);
+        }
+
         if (EXCLUDE_PATHS_EXACT.contains(path)) {
             return chain.filter(exchange);
         }
@@ -112,6 +119,20 @@ public class AuthFilter implements GlobalFilter, Ordered {
     @Override
     public int getOrder() {
         return -100;
+    }
+
+    /**
+     * 只认两种「这是 SigV4」的信号：Authorization 头，或完整的 presign query。
+     * 刻意不看单独的 X-Amz-Signature —— 只带那个参数应当走 JWT 分支吃 401，
+     * 不能凭它跳过鉴权。
+     */
+    private boolean isSigV4Request(ServerWebExchange exchange) {
+        String authorization = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        if (authorization != null && authorization.startsWith("AWS4-HMAC-SHA256 ")) {
+            return true;
+        }
+        String algorithm = exchange.getRequest().getQueryParams().getFirst("X-Amz-Algorithm");
+        return "AWS4-HMAC-SHA256".equals(algorithm);
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {

@@ -2,6 +2,7 @@ package com.clouddisk.metadata.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.clouddisk.common.dto.PageResult;
+import com.clouddisk.common.sigv4.S3RequestMarker;
 import com.clouddisk.common.dto.Result;
 import com.clouddisk.metadata.entity.BucketInfo;
 import com.clouddisk.metadata.entity.ObjectInfo;
@@ -14,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -30,12 +32,16 @@ public class BucketController {
      * CreateBucket — PUT /{bucket}
      */
     @PutMapping("/{bucket}")
-    public ResponseEntity<Result<Void>> createBucket(
+    public ResponseEntity<?> createBucket(
             @PathVariable String bucket,
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
-            @RequestHeader(value = "X-Cloud-Storage-Type", required = false) String storageType) {
+            @RequestHeader(value = "X-Cloud-Storage-Type", required = false) String storageType,
+            HttpServletRequest request) {
 
         bucketService.createBucket(bucket, null, storageType, userId);
+        if (S3RequestMarker.isS3(request)) {
+            return ResponseEntity.ok().build();
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(Result.success());
     }
 
@@ -43,12 +49,30 @@ public class BucketController {
      * ListBuckets — GET /?pageNum=1&pageSize=20
      */
     @GetMapping("/")
-    public ResponseEntity<Result<PageResult<Map<String, String>>>> listBuckets(
+    public ResponseEntity<?> listBuckets(
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestParam(defaultValue = "1") int pageNum,
-            @RequestParam(defaultValue = "20") int pageSize) {
+            @RequestParam(defaultValue = "20") int pageSize,
+            HttpServletRequest request) {
 
         Page<BucketInfo> page = bucketService.listBuckets(userId, pageNum, pageSize);
+
+        if (S3RequestMarker.isS3(request)) {
+            StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+            xml.append("<ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
+            xml.append("<Owner><ID>").append(userId == null ? "" : userId).append("</ID></Owner>");
+            xml.append("<Buckets>");
+            for (BucketInfo b : page.getRecords()) {
+                xml.append("<Bucket><Name>").append(escapeXml(b.getBucketName())).append("</Name>")
+                        .append("<CreationDate>")
+                        .append(b.getCreatedAt() == null ? "" : b.getCreatedAt())
+                        .append("</CreationDate></Bucket>");
+            }
+            xml.append("</Buckets></ListAllMyBucketsResult>");
+            return ResponseEntity.ok()
+                    .contentType(org.springframework.http.MediaType.APPLICATION_XML)
+                    .body(xml.toString());
+        }
 
         List<Map<String, String>> bucketList = page.getRecords().stream()
                 .map(b -> {
@@ -73,12 +97,16 @@ public class BucketController {
      * DeleteBucket — DELETE /{bucket}
      */
     @DeleteMapping("/{bucket}")
-    public ResponseEntity<Result<Void>> deleteBucket(
+    public ResponseEntity<?> deleteBucket(
             @PathVariable String bucket,
-            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            HttpServletRequest request) {
 
         ownershipGuard.requireOwner(bucket, userId);
         bucketService.deleteBucket(bucket);
+        if (S3RequestMarker.isS3(request)) {
+            return ResponseEntity.noContent().build();
+        }
         return ResponseEntity.ok(Result.success());
     }
 
@@ -110,14 +138,25 @@ public class BucketController {
         // 查询 Bucket（同时校验归属）
         BucketInfo bucketInfo = ownershipGuard.requireOwner(bucket, userId);
 
-        // 查询对象列表
+        // S3 客户端的 key 不含前导斜杠，库里存的是带斜杠的（/dir/a.txt）。
+        // 查询时补齐、输出时去掉，客户端不需要知道这个内部约定。
+        String dbPrefix = prefix;
+        if (prefix != null && !prefix.isEmpty() && !prefix.startsWith("/")) {
+            dbPrefix = "/" + prefix;
+        }
+
         LambdaQueryWrapper<ObjectInfo> wrapper = new LambdaQueryWrapper<ObjectInfo>()
                 .eq(ObjectInfo::getBucketId, bucketInfo.getId())
                 .eq(ObjectInfo::getStatus, ObjectInfo.Status.NORMAL)
                 .orderByAsc(ObjectInfo::getObjectKey);
 
-        if (prefix != null && !prefix.isBlank()) {
-            wrapper.likeRight(ObjectInfo::getObjectKey, prefix);
+        if (dbPrefix != null && !dbPrefix.isBlank()) {
+            wrapper.likeRight(ObjectInfo::getObjectKey, dbPrefix);
+        }
+        if (continuationToken != null && !continuationToken.isBlank()) {
+            String dbToken = continuationToken.startsWith("/")
+                    ? continuationToken : "/" + continuationToken;
+            wrapper.gt(ObjectInfo::getObjectKey, dbToken);
         }
         Page<ObjectInfo> page = new Page<>(1, maxKeys + 1); // +1 判断是否有更多
         Page<ObjectInfo> resultPage = objectInfoMapper.selectPage(page, wrapper);
@@ -137,10 +176,9 @@ public class BucketController {
         xml.append("<IsTruncated>").append(isTruncated).append("</IsTruncated>");
         xml.append("<KeyCount>").append(objects.size()).append("</KeyCount>");
 
-        // Contents
         for (ObjectInfo obj : objects) {
             xml.append("<Contents>");
-            xml.append("<Key>").append(escapeXml(obj.getObjectKey())).append("</Key>");
+            xml.append("<Key>").append(escapeXml(s3Key(obj.getObjectKey()))).append("</Key>");
             xml.append("<LastModified>").append(obj.getUpdatedAt()).append("</LastModified>");
             xml.append("<ETag>\"").append(obj.getEtag()).append("\"</ETag>");
             xml.append("<Size>").append(obj.getSize()).append("</Size>");
@@ -148,29 +186,30 @@ public class BucketController {
             xml.append("</Contents>");
         }
 
-        // NextContinuationToken: 截断时基于分页后的原始列表生成 token
+        // 截断时给一个不透明的续页 token（客户端原样带回即可）
         if (isTruncated) {
             String nextToken = objects.get(objects.size() - 1).getObjectKey();
-            xml.append("<NextContinuationToken>").append(escapeXml(nextToken)).append("</NextContinuationToken>");
+            xml.append("<NextContinuationToken>").append(escapeXml(nextToken))
+                    .append("</NextContinuationToken>");
         }
 
-        // CommonPrefixes (delimiter 机制): 根据分隔符模拟 S3 目录层次结构，将对象按公共前缀分组
+        // CommonPrefixes：按 delimiter 模拟目录层次，输出同样去掉前导斜杠
         if (delimiter != null && !delimiter.isBlank()) {
-            Set<String> prefixes = new TreeSet<>();
+            Set<String> matchedPrefixes = new TreeSet<>();
             for (ObjectInfo obj : objects) {
                 String key = obj.getObjectKey();
-                if (prefix != null && !key.startsWith(prefix)) continue;
-                String suffix = key.substring(prefix != null ? prefix.length() : 0);
+                if (dbPrefix != null && !key.startsWith(dbPrefix)) continue;
+                String suffix = key.substring(dbPrefix != null ? dbPrefix.length() : 0);
                 int delimIdx = suffix.indexOf(delimiter);
                 if (delimIdx >= 0) {
-                    prefixes.add((prefix != null ? prefix : "") + suffix.substring(0, delimIdx + 1));
+                    matchedPrefixes.add((dbPrefix != null ? dbPrefix : "") + suffix.substring(0, delimIdx + 1));
                 }
             }
-            for (String cp : prefixes) {
-                xml.append("<CommonPrefixes><Prefix>").append(escapeXml(cp)).append("</Prefix></CommonPrefixes>");
+            for (String cp : matchedPrefixes) {
+                xml.append("<CommonPrefixes><Prefix>").append(escapeXml(s3Key(cp)))
+                        .append("</Prefix></CommonPrefixes>");
             }
-            // 去除已在 CommonPrefixes 中的对象
-            objects.removeIf(obj -> prefixes.stream().anyMatch(
+            objects.removeIf(obj -> matchedPrefixes.stream().anyMatch(
                     cp -> obj.getObjectKey().startsWith(cp) && !obj.getObjectKey().equals(cp)));
         }
 
@@ -267,5 +306,13 @@ public class BucketController {
                 .replace(">", "&gt;")
                 .replace("\"", "&quot;")
                 .replace("'", "&apos;");
+    }
+
+    /** 库里带前导斜杠、S3 客户端不带，输出时统一去掉。 */
+    private static String s3Key(String objectKey) {
+        if (objectKey == null) {
+            return "";
+        }
+        return objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
     }
 }

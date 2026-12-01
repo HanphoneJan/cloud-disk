@@ -1,6 +1,7 @@
 package com.clouddisk.storage.controller;
 
 import com.clouddisk.common.exception.GlobalExceptionHandler;
+import com.clouddisk.common.sigv4.S3RequestMarker;
 import com.clouddisk.storage.dto.ObjectData;
 import com.clouddisk.storage.dto.PresignedUrlResponse;
 import com.clouddisk.storage.dto.UploadInitResponse;
@@ -313,6 +314,54 @@ class ObjectControllerTest {
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value(400));
+        }
+    }
+
+    @Nested
+    @DisplayName("SigV4 请求走 S3 语义")
+    class S3Semantics {
+
+        @Test
+        @DisplayName("PutObject：200 + ETag 头，无 JSON 体")
+        void putReturns200WithEtag() throws Exception {
+            when(objectService.putObject(eq("my-bucket"), eq("/file.txt"), any(), any(), anyLong(), any(), any()))
+                    .thenReturn(UploadInitResponse.instant("/file.txt", "etag-123"));
+
+            mockMvc.perform(put("/{bucket}/{objectKey}", "my-bucket", "file.txt")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE)
+                            .contentType("text/plain")
+                            .content("data"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("ETag", "\"etag-123\""))
+                    .andExpect(content().string(""));
+        }
+
+        @Test
+        @DisplayName("DeleteObject：204，无响应体")
+        void deleteReturns204() throws Exception {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .delete("/{bucket}/{objectKey}", "my-bucket", "file.txt")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE))
+                    .andExpect(status().isNoContent())
+                    .andExpect(content().string(""));
+        }
+
+        @Test
+        @DisplayName("DeleteObjects：返回 S3 的 DeleteResult XML")
+        void batchDeleteReturnsXml() throws Exception {
+            when(objectService.deleteObjects("my-bucket", java.util.List.of("a.txt")))
+                    .thenReturn(java.util.List.of("a.txt"));
+
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .post("/{bucket}", "my-bucket")
+                            .param("delete", "")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE)
+                            .contentType(MediaType.APPLICATION_XML)
+                            .content("<Delete><Object><Key>a.txt</Key></Object></Delete>"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<Deleted><Key>a.txt</Key></Deleted>")));
         }
     }
 }

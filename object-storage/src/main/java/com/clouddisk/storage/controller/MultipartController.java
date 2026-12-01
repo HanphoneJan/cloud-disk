@@ -2,12 +2,14 @@ package com.clouddisk.storage.controller;
 
 import com.clouddisk.common.dto.Result;
 import com.clouddisk.storage.dto.CompleteMultipartUploadRequest;
+import com.clouddisk.common.sigv4.S3RequestMarker;
 import com.clouddisk.storage.dto.UploadInitResponse;
 import com.clouddisk.storage.service.MultipartUploadService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,12 +32,23 @@ public class MultipartController {
      * POST /{bucket}/{*objectKey}?uploads
      */
     @PostMapping(value = "/{bucket}/{*objectKey}", params = "uploads")
-    public ResponseEntity<Result<Map<String, String>>> createMultipartUpload(
+    public ResponseEntity<?> createMultipartUpload(
             @PathVariable String bucket,
             @PathVariable String objectKey,
-            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            HttpServletRequest request) {
 
         String uploadId = multipartUploadService.createMultipartUpload(bucket, objectKey, userId);
+
+        if (S3RequestMarker.isS3(request)) {
+            String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<InitiateMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
+                    + "<Bucket>" + bucket + "</Bucket>"
+                    + "<Key>" + objectKey + "</Key>"
+                    + "<UploadId>" + uploadId + "</UploadId>"
+                    + "</InitiateMultipartUploadResult>";
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(xml);
+        }
 
         Map<String, String> response = Map.of(
                 "uploadId", uploadId,
@@ -91,14 +104,26 @@ public class MultipartController {
      * POST /{bucket}/{objectKey}?uploadId=xxx
      */
     @PostMapping(value = "/{bucket}/{*objectKey}", params = "uploadId")
-    public ResponseEntity<Result<UploadInitResponse>> completeMultipartUpload(
+    public ResponseEntity<?> completeMultipartUpload(
             @PathVariable String bucket,
             @PathVariable String objectKey,
             @RequestParam String uploadId,
-            @RequestBody CompleteMultipartUploadRequest request) throws Exception {
+            @RequestBody CompleteMultipartUploadRequest body,
+            HttpServletRequest request) throws Exception {
 
         UploadInitResponse result = multipartUploadService.completeMultipartUpload(
-                bucket, objectKey, uploadId, request);
+                bucket, objectKey, uploadId, body);
+
+        if (S3RequestMarker.isS3(request)) {
+            String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                    + "<CompleteMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
+                    + "<Location>/" + bucket + "/" + objectKey + "</Location>"
+                    + "<Bucket>" + bucket + "</Bucket>"
+                    + "<Key>" + objectKey + "</Key>"
+                    + "<ETag>\"" + result.getEtag() + "\"</ETag>"
+                    + "</CompleteMultipartUploadResult>";
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(xml);
+        }
 
         return ResponseEntity.ok(Result.success(result));
     }
@@ -108,12 +133,16 @@ public class MultipartController {
      * DELETE /{bucket}/{objectKey}?uploadId=xxx
      */
     @DeleteMapping(value = "/{bucket}/{*objectKey}", params = "uploadId")
-    public ResponseEntity<Result<Void>> abortMultipartUpload(
+    public ResponseEntity<?> abortMultipartUpload(
             @PathVariable String bucket,
             @PathVariable String objectKey,
-            @RequestParam String uploadId) {
+            @RequestParam String uploadId,
+            HttpServletRequest request) {
 
         multipartUploadService.abortMultipartUpload(bucket, objectKey, uploadId);
+        if (S3RequestMarker.isS3(request)) {
+            return ResponseEntity.noContent().build();
+        }
         return ResponseEntity.ok(Result.success());
     }
 

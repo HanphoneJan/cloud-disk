@@ -44,6 +44,9 @@ spring:
         locator:
           enabled: true
           lower-case-service-id: true
+      # SigV4 签的是 Host，转发时必须原样带过去，否则后端算出来的签名对不上。
+      default-filters:
+        - PreserveHostHeader
       routes:
         # Auth + API → object-metadata
         - id: auth-and-api

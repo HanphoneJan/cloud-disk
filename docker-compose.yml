@@ -377,6 +377,7 @@ services:
       XXL_JOB_TOKEN: cloud-disk-token
       XXL_JOB_APPNAME: object-storage
       XXL_JOB_EXECUTOR_PORT: 38091
+      S3_KEY_ENCRYPTION_SECRET: ${S3_KEY_ENCRYPTION_SECRET:-dev-only-change-me-0123456789abcdef}
       JVM_OPTS: "-Xms128m -Xmx256m"
       SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2
     volumes:
@@ -419,6 +420,7 @@ services:
       XXL_JOB_TOKEN: cloud-disk-token
       XXL_JOB_APPNAME: object-metadata
       XXL_JOB_EXECUTOR_PORT: 38092
+      S3_KEY_ENCRYPTION_SECRET: ${S3_KEY_ENCRYPTION_SECRET:-dev-only-change-me-0123456789abcdef}
       JVM_OPTS: "-Xms128m -Xmx256m"
       SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2
     networks:

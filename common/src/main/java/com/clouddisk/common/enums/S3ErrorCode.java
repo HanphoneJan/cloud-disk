@@ -31,8 +31,12 @@ public enum S3ErrorCode {
             "The specified bucket is not valid."),
 
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "AccessDenied", "Access Denied."),
+    INVALID_ACCESS_KEY_ID(HttpStatus.FORBIDDEN, "InvalidAccessKeyId",
+            "The AWS Access Key Id you provided does not exist in our records."),
     SIGNATURE_DOES_NOT_MATCH(HttpStatus.FORBIDDEN, "SignatureDoesNotMatch",
             "The request signature we calculated does not match."),
+    REQUEST_TIME_TOO_SKEWED(HttpStatus.FORBIDDEN, "RequestTimeTooSkewed",
+            "The difference between the request time and the current time is too large."),
 
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "ServiceUnavailable",
             "The service is temporarily unavailable, please retry later."),

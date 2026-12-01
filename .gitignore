@@ -58,3 +58,5 @@ benchmark/data/users.csv
 # Temp files
 *.tmp
 *.bak
+# S3 兼容测试的 Python 环境
+.venv-s3/

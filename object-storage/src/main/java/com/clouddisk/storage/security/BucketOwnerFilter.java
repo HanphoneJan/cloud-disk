@@ -7,8 +7,12 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import com.clouddisk.common.sigv4.S3RequestMarker;
+import com.clouddisk.common.sigv4.SigV4Errors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -26,6 +30,7 @@ import java.io.IOException;
  */
 @Slf4j
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 20)
 @RequiredArgsConstructor
 public class BucketOwnerFilter extends OncePerRequestFilter {
 
@@ -47,19 +52,20 @@ public class BucketOwnerFilter extends OncePerRequestFilter {
         Long userId = parseUserId(request.getHeader(USER_ID_HEADER));
         if (userId == null) {
             log.debug("缺少用户身份，拒绝访问: {} {}", request.getMethod(), request.getRequestURI());
-            writeError(response, S3ErrorCode.ACCESS_DENIED, "Missing user identity");
+            writeError(request, response, S3ErrorCode.ACCESS_DENIED, "Missing user identity");
             return;
         }
 
         Long owner = ownerResolver.ownerOf(bucket);
         if (owner == null) {
-            writeError(response, S3ErrorCode.NO_SUCH_BUCKET, "The specified bucket does not exist.");
+            writeError(request, response, S3ErrorCode.NO_SUCH_BUCKET,
+                    "The specified bucket does not exist.");
             return;
         }
         if (!owner.equals(userId)) {
             log.warn("越权访问 Bucket: userId={}, bucket={}, owner={}, {} {}",
                     userId, bucket, owner, request.getMethod(), request.getRequestURI());
-            writeError(response, S3ErrorCode.ACCESS_DENIED, "Access Denied.");
+            writeError(request, response, S3ErrorCode.ACCESS_DENIED, "Access Denied.");
             return;
         }
 
@@ -94,8 +100,12 @@ public class BucketOwnerFilter extends OncePerRequestFilter {
         }
     }
 
-    private void writeError(HttpServletResponse response, S3ErrorCode error, String message)
-            throws IOException {
+    private void writeError(HttpServletRequest request, HttpServletResponse response,
+            S3ErrorCode error, String message) throws IOException {
+        if (S3RequestMarker.isS3(request)) {
+            SigV4Errors.write(response, error, message);
+            return;
+        }
         response.setStatus(error.getHttpStatus().value());
         response.setContentType("application/json;charset=UTF-8");
         objectMapper.writeValue(response.getWriter(),
