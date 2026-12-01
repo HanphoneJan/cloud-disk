@@ -228,6 +228,27 @@ All keys defined in [RedisKeyConstants](common/src/main/java/com/clouddisk/commo
 - Design notes and the compatibility matrix: `docs/s3-sigv4.md`; smoke test:
   `scripts/s3/smoke.py`.
 
+### Running the stack: check memory first
+
+This host has 15GB RAM and the everyday containers (judge, qdrant, postgres) already take
+~10GB. A full `docker compose up` is 16 containers and needs roughly **3–4GB** more.
+Before starting anything, run `free -g`:
+
+- `available >= 5GB` → full stack is OK.
+- `3–5GB` → start only the minimum set (mysql, mysql-slave, replication-init,
+  redis-7000…7005, cluster-init, rabbitmq, minio, nacos, gateway, object-storage,
+  object-metadata) and skip sentinel / xxl-job / admin-ui.
+- `< 3GB` → do not start it; run unit tests instead.
+
+Swap is usually nearly full on this machine (`free -g` shows swap used), so it is not a
+safety net. Two more things that bite after `docker compose down`:
+
+- **Redis volumes keep stale container IPs** in `nodes.conf`; the cluster comes up `fail`.
+  Delete `cloud-disk_redis_700{0..5}_data` before the next `up` (the docs already say this).
+- **Rebuilding app images needs Docker Hub**, which is unreachable here. To ship a new jar
+  into the existing image offline: `docker create` → `docker cp <module>/target/*.jar
+  /app/app.jar` → `docker commit` → `docker compose up -d --no-build --force-recreate`.
+
 ### Configuration
 
 - `.env` at repo root sets `JAVA_HOME` (never committed; `.env.example` is the template)
