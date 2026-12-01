@@ -38,6 +38,9 @@ public class MultipartUploadServiceImpl implements MultipartUploadService {
 
     @Override
     public String createMultipartUpload(String bucketName, String objectKey, Long userId) {
+        // CreateBucket 只写 MySQL，MinIO 里的桶要等第一次写入才建；
+        // 分片可能是新桶的第一次写入，先补上，否则 Initiate 之后的 UploadPart 会 500
+        storageBackendFactory.ensureBucketExists(bucketName);
         StorageBackend backend = storageBackendFactory.getBackend(bucketName);
 
         // 由后端决定 uploadId：MINIO/本地自行生成，OSS 由 API 返回

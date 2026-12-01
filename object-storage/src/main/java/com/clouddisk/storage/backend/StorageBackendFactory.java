@@ -50,6 +50,33 @@ public class StorageBackendFactory {
         return backend;
     }
 
+    /**
+     * 确保后端里真的存在这个 Bucket。
+     *
+     * <p>上传（单段与分片）都可能是一个新 Bucket 的第一次写入：客户端通过
+     * CreateBucket 建的桶只写了 MySQL，没写 MinIO，所以写入前要补一次。
+     */
+    public void ensureBucketExists(String bucketName) {
+        try {
+            StorageBackend backend = getBackend(bucketName);
+            if (!backend.bucketExists(bucketName)) {
+                try {
+                    backend.makeBucket(bucketName);
+                    log.info("自动创建 Bucket: {}", bucketName);
+                } catch (RuntimeException e) {
+                    if (backend.bucketExists(bucketName)) {
+                        return;
+                    }
+                    throw e;
+                }
+            }
+        } catch (BucketNotFoundException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BucketNotFoundException(bucketName);
+        }
+    }
+
     private StorageType getStorageType(String bucketName) {
         // 1. Redis 缓存（使用热点 key 打散，随机读一个副本分散集群压力）
         String baseKey = RedisKeyConstants.KEY_BUCKET_STORAGE + bucketName;

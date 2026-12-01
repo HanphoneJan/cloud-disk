@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS access_key (
   越权 Bucket 403 `AccessDenied`、无认证 401（网关 JWT）。
 - 单测：`mvn -o test` 88 项全绿（common 16 / storage 38 / metadata 34）。
 
-### 实测中修掉的三处
+### 实测中修掉的四处
 
 1. **CompleteMultipartUpload 415**：boto3 给这个接口发的 Content-Type 是
    `application/octet-stream`，Spring 选不到 XML 转换器。改成按 body 形状解析
@@ -139,7 +139,8 @@ CREATE TABLE IF NOT EXISTS access_key (
 2. **`aws s3 ls` 报 `list index out of range`**：库里 key 带前导斜杠，delimiter
    在首位切出空前缀 `<Prefix></Prefix>`。改成按「去掉前导斜杠的 key」计算公共前缀，
    并把目录项从 `Contents` 里剔除。
-3. **`s3 rb --force` 立刻 `BucketNotEmpty`**：对象索引是 outbox 异步补的，
+3. **新桶的第一次分片上传报 `NoSuchBucket`**：`CreateBucket` 只写 MySQL，MinIO 的桶要等第一次写入才建，而 `createMultipartUpload` 没补这一步。已挪成 `StorageBackendFactory.ensureBucketExists`，单段与分片共用。
+4. **`s3 rb --force` 立刻 `BucketNotEmpty`**：对象索引是 outbox 异步补的，
    删完对象马上删桶会赶上索引还没翻转。稍等重试即可（S3 是强一致的，这里是
    架构上的最终一致，不是 bug）。
 
