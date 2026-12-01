@@ -256,4 +256,50 @@ class MultipartControllerTest {
                             "<ETag>\"etag-1\"</ETag>")));
         }
     }
+
+    @Nested
+    @DisplayName("SigV4 请求的 Init / Complete")
+    class MultipartS3Xml {
+
+        @Test
+        @DisplayName("Init 返回 InitiateMultipartUploadResult XML")
+        void initReturnsXml() throws Exception {
+            when(multipartUploadService.createMultipartUpload("my-bucket", "/big.bin", null))
+                    .thenReturn("uid-1");
+
+            mockMvc.perform(post("/{bucket}/{objectKey}", "my-bucket", "big.bin")
+                            .param("uploads", "")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<InitiateMultipartUploadResult")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<UploadId>uid-1</UploadId>")));
+        }
+
+        @Test
+        @DisplayName("Complete 解析 octet-stream 的 XML body，返回 XML")
+        void completeAcceptsOctetStreamXml() throws Exception {
+            when(multipartUploadService.completeMultipartUpload(
+                    eq("my-bucket"), eq("/big.bin"), eq("uid-1"), any()))
+                    .thenReturn(UploadInitResponse.uploaded("/big.bin", "etag-9"));
+
+            String body = "<CompleteMultipartUpload>"
+                    + "<Part><PartNumber>1</PartNumber><ETag>etag-9</ETag></Part>"
+                    + "</CompleteMultipartUpload>";
+
+            mockMvc.perform(post("/{bucket}/{objectKey}", "my-bucket", "big.bin")
+                            .param("uploadId", "uid-1")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE)
+                            .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                            .content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<CompleteMultipartUploadResult")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<ETag>\"etag-9\"</ETag>")));
+        }
+    }
 }

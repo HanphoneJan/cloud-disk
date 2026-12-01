@@ -1,6 +1,8 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for coding agents (Claude Code, Codex, Cursor, OpenCode, …) working in this
+repository. Nothing here is tool-specific: read the code and the linked docs before trusting
+a summary.
 
 ## Build & Run
 
@@ -12,6 +14,7 @@ make config
 make package        # mvn clean package（含测试）
 make package-fast   # mvn clean package -DskipTests（跳过测试）
 make test           # mvn clean test
+mvn -o test         # 离线跑全部单测（当前 115 项）
 make clean          # mvn clean
 
 # 初次启动全部服务
@@ -265,9 +268,20 @@ Key resource allocations (from docker-compose.yml):
 - **object-storage**: 512M, JVM `-Xms128m -Xmx256m`
 - **object-metadata**: 512M, JVM `-Xms128m -Xmx256m`
 
+### Tests
+
+每个模块的单元测试都在 `src/test/java`，`mvn -o test` 115 项：
+
+- `gateway` — `AuthFilterTest` 钉住 JWT/SigV4 分流，尤其是「只带 `X-Amz-Signature` 不能绕过鉴权」。
+- `common` — SigV4 验签（向量来自 botocore，不是自签自验）、验签过滤器、SK 加解密。
+- `object-storage` — 归属过滤器与缓存、AK 查询、S3 XML 请求解析、S3 响应语义（错误/复制/分片）。
+- `object-metadata` — Bucket 归属校验、Access Key 签发/吊销、SK 不外泄。
+
+端到端另跑 `scripts/s3/smoke.py` / `negative.py`（见 `docs/s3-sigv4.md`），单测不替代它。
+
 ### Database
 
-- Main schema: `sql/init.sql` — `user_info`, `bucket_info`, `object_info`, `multipart_upload`, `outbox_table`, `share_link`
+- Main schema: `sql/init.sql` — `user_info`, `bucket_info`, `object_info`, `multipart_upload`, `outbox_table`, `share_link`, `access_key`（机器客户端的 AK/SK；已有库需要手工补建，见 `docs/s3-sigv4.md`）
 - Sharding schema: `sql/init-shard.sql` — 在 master 上创建 `cloud_disk_0` + `cloud_disk_1` 分库，通过 MySQL replication 同步到 slave。ShardingSphere 5.5 运行时配置在 `ShardingSphereConfig` 的 Java Config 里（不在 `application.yml`）：object_info 按 `bucket_id % 2` 分片，每个分片独立读写分离（主库写 + 从库读 ROUND_ROBIN），其余表共用一组读写分离
 - MyBatis-Plus `@TableId(type = IdType.AUTO)` uses database auto-increment IDs
 - `MyMetaObjectHandler` auto-fills `createdAt`/`updatedAt` (DB: `created_at`/`updated_at`) via MyBatis-Plus

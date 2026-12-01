@@ -129,7 +129,10 @@ CREATE TABLE IF NOT EXISTS access_key (
   全部通过。
 - 负例（`scripts/s3/negative.py`）：错误密钥 403 `SignatureDoesNotMatch`、
   越权 Bucket 403 `AccessDenied`、无认证 401（网关 JWT）。
-- 单测：`mvn -o test` 88 项全绿（common 16 / storage 38 / metadata 34）。
+- 新增单测覆盖：网关分流（8，含「只带 X-Amz-Signature 不能绕过 JWT」）、
+  AK 签发接口（4，secret 不外泄）、归属缓存（4）、AK→SK 解密（2）、
+  XML 请求体解析（4）、S3 错误与复制 XML（2）、分片 Init/Complete XML（2）。
+- 单测：`mvn -o test` 115 项全绿（common 16 / gateway 8 / storage 50 / metadata 41）。
 
 ### 实测中修掉的四处
 

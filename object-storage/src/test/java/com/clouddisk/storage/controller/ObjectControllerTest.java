@@ -363,5 +363,36 @@ class ObjectControllerTest {
                     .andExpect(content().string(org.hamcrest.Matchers.containsString(
                             "<Deleted><Key>a.txt</Key></Deleted>")));
         }
+
+        @Test
+        @DisplayName("GetObject 抛 NoSuchKey：回 S3 XML 错误")
+        void getErrorReturnsXml() throws Exception {
+            when(objectService.getObjectWithMeta("my-bucket", "/missing.txt"))
+                    .thenThrow(new com.clouddisk.common.exception.ObjectNotFoundException("/missing.txt"));
+
+            mockMvc.perform(get("/{bucket}/{objectKey}", "my-bucket", "missing.txt")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE))
+                    .andExpect(status().isNotFound())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<Code>NoSuchKey</Code>")));
+        }
+
+        @Test
+        @DisplayName("CopyObject：认 x-amz-copy-source，回 CopyObjectResult XML")
+        void copyReturnsXml() throws Exception {
+            when(objectService.copyObject(anyString(), anyString(), anyString(), anyString()))
+                    .thenReturn(java.util.Map.of("etag", "etag-copy"));
+
+            mockMvc.perform(put("/{bucket}/{objectKey}", "my-bucket", "copy.txt")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE)
+                            .header("x-amz-copy-source", "/src-bucket/a.txt"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<CopyObjectResult")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<ETag>\"etag-copy\"</ETag>")));
+        }
     }
 }

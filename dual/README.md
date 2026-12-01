@@ -78,7 +78,7 @@ make package-fast
 scp object-storage/target/object-storage-1.0.0-SNAPSHOT.jar user@machine-b:~/cloud-disk/object-storage/target/
 scp object-metadata/target/object-metadata-1.0.0-SNAPSHOT.jar user@machine-b:~/cloud-disk/object-metadata/target/
 
-# 在 Machine B 上用 docker cp 方式部署（见 CLAUDE.md 场景一 2b）
+# 在 Machine B 上用 docker cp 方式部署（见 AGENTS.md 场景一 2b）
 ```
 
 ### 4. 验证

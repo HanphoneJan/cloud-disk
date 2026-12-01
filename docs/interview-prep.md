@@ -310,4 +310,4 @@ Client → Gateway:38080
 | [docs/deployment.md](deployment.md) | 部署运维、配置参考、健康检查 |
 | [docs/development.md](development.md) | 开发环境、调试技巧、编码规范 |
 | [benchmark/README.md](../benchmark/README.md) | 基准测试套件说明、验收标准 |
-| [CLAUDE.md](../CLAUDE.md) | AI 助手指南（构建/运行/故障排查） |
+| [AGENTS.md](../AGENTS.md) | 编码助手指南（构建/运行/故障排查） |
