@@ -276,8 +276,10 @@ Key resource allocations (from docker-compose.yml):
   write path (201) and the "instant" assertion never passes. 03/06 set it via `__digest`.
 - JMeter's `Equals` with several patterns is AND, not OR. Use a single regex pattern with
   `Matches` (`20[01]`) for "either" assertions — 03 does this now.
-- Spike test 503s on `POST /login` and auth latency misses are observations of capacity
-  (bcrypt + 500 concurrent auth), not regressions to chase.
+- The spike test deliberately excludes `/login`: 2000 concurrent bcrypt verifications
+  measure CPU, not the gateway. Login capacity is covered by `02-auth` (100 concurrent).
+- Spike p50 of seconds at 2000 threads is DB queueing in metadata (≈200 req/s), not a
+  gateway regression; what matters is 0×5xx and the instant recovery phase.
 
 ### Tests
 
