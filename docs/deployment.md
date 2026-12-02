@@ -198,6 +198,8 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `PUT/DELETE/POST /{bucket}/{*objectKey}`                | JWT  | object-storage  |
 
 > **鉴权说明**：Gateway AuthFilter 放行 `/login`、`/register`、`/logout`、`/health`、`/share/**`、`/actuator/**`。其中 `/register`、`/health`、`/actuator/**` 没有对应端点（业务服务未引入 Actuator），放行是空转。其余路径需携带 `Authorization: Bearer <token>` 请求头。
+>
+> **SigV4 请求**：`Authorization: AWS4-HMAC-SHA256 …` 或带完整 `X-Amz-Algorithm` 查询参数的请求会跳过网关 JWT，由 `object-storage` / `object-metadata` 里的 `SigV4AuthFilter` 验签并注入 `X-User-Id`。路由统一带 `PreserveHostHeader`，签名覆盖 Host。
 
 ---
 
@@ -243,6 +245,7 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `XXL_JOB_TOKEN`         | `cloud-disk-token`                     | XXL-Job 访问 Token                  |
 | `XXL_JOB_APPNAME`       | `object-storage`                       | XXL-Job 执行器名称                  |
 | `XXL_JOB_EXECUTOR_PORT` | `38091`                                | XXL-Job 执行器端口                  |
+| `S3_KEY_ENCRYPTION_SECRET` | —                                    | Access Key 的 SK 加密主密钥（两个业务服务必须一致） |
 
 #### object-metadata
 
@@ -266,6 +269,9 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `XXL_JOB_TOKEN`         | `cloud-disk-token`                     | XXL-Job 访问 Token       |
 | `XXL_JOB_APPNAME`       | `object-metadata`                      | XXL-Job 执行器名称       |
 | `XXL_JOB_EXECUTOR_PORT` | `38092`                                | XXL-Job 执行器端口       |
+| `S3_KEY_ENCRYPTION_SECRET` | —                                     | Access Key 的 SK 加密主密钥（缺失则启动失败） |
+
+> **老数据卷需要补列**：`sql/init.sql` 只在空卷初始化时执行。已有环境如果缺 `access_key` 表或 `share_link.user_id` 列，`/api/access-keys` 与全部分享接口会 500（`Unknown column`）。补完 DDL 要重启 `object-metadata`——ShardingSphere 缓存表结构，光 `ALTER` 不生效。
 
 ### 4.2 如何修改密码
 
@@ -465,7 +471,7 @@ Redis 6节点 (healthy) → Redis Cluster init (exit 0) → Gateway / object-sto
 
 > **基础地址**：所有 API 通过 Gateway 转发，基础 URL 为 `http://localhost:38080`。
 >
-> **认证方式**：通过 `Authorization: Bearer <token>` 请求头传递 JWT Token（需部署鉴权模块）。
+> **认证方式**：浏览器通过 `Authorization: Bearer <token>` 传递 JWT；机器客户端用 S3 SigV4（`aws-cli`/boto3 加 `--endpoint-url`，path-style）。两条路径共用同一批 URL。
 >
 > **用户标识**：通过 `X-User-Id` 请求头传递用户 ID（当前为可选参数）。
 >

@@ -26,7 +26,7 @@
 
 ## ✨ Core Features
 
-- **[S3 API Compatible](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object, Multipart Upload, ListObjectsV2, CopyObject. Works with aws-cli, s3cmd, and other S3 tools.
+- **[S3 API Compatible](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object, Multipart Upload, ListObjectsV2, CopyObject. Browsers use the gateway JWT; machine clients use S3 SigV4 — `aws-cli`/boto3 connect with `--endpoint-url` and path-style addressing. `s3cmd` needs path-style/virtual-host configuration.
 - **[Pluggable Storage Backends](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MinIO / Local filesystem / Alibaba OSS. Each bucket independently selects its storage type. Add new backends by implementing the `StorageBackend` interface.
 - **[Instant Upload](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MD5 + size dedup via Redis, O(1) lookup. 1GB re-upload completes in ~15ms, a 4,666x speedup.
 - **[Multipart Upload](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — UUID v7 upload IDs (time-ordered, avoids B+tree page splits). Parts state tracked in Redis. MinIO server-side composition via `composeObject`.

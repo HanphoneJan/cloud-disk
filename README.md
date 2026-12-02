@@ -26,7 +26,7 @@
 
 ## ✨ 核心特性
 
-- **[S3 形状的 API](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object、Multipart Upload、ListObjectsV2、CopyObject。认证走网关的 JWT，不是 S3 SigV4，所以 `aws-cli`、`s3cmd` 不能直接接入；可以用预签名 URL
+- **[S3 形状的 API](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object、Multipart Upload、ListObjectsV2、CopyObject。浏览器走网关 JWT，机器客户端走 S3 SigV4：`aws-cli`、boto3 加 `--endpoint-url` 即可接入（path-style）
 - **[多存储后端可插拔](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MinIO / 本地文件系统 / 阿里云 OSS，每个 Bucket 独立选择存储类型，新增后端只需实现 `StorageBackend` 接口
 - **[秒传 (Instant Upload)](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — 基于 MD5 + 文件大小联合去重，Redis O(1) 判定，1GB 文件重复上传仅需 ~15ms，加速比 4,666×
 - **[分片上传](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — UUID v7 上传 ID（时间有序；落库时可减少 B+ 树叶分裂，当前分片表未使用），Redis 维护分片状态，MinIO 服务端 composeObject 合并
@@ -193,7 +193,7 @@ curl "http://localhost:38080/my-bucket?list-type=2&prefix=/images/" \
 | Pre-signed URL | Y |
 | Bucket Policy / Object Lock / Versioning | N |
 
-> 兼容性指 HTTP 路径与方法形状。网关要求 `Authorization: Bearer <JWT>`，不实现 S3 SigV4，因此不能直接用只签 SigV4 的 S3 客户端。
+> 兼容性指 HTTP 路径、方法与响应形状。浏览器用 `Authorization: Bearer <JWT>`；机器客户端用 SigV4（`aws-cli`/boto3 直接接，`s3cmd` 这类只发虚拟主机风格地址的客户端要额外配置）。不支持 `aws-chunked` 分块签名，aws-cli v2 需要 `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`。
 
 ---
 

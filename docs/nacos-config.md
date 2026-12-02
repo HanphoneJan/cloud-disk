@@ -47,6 +47,10 @@
 >
 > Nacos 上的规则按资源名覆盖默认规则里的同名项，没提到的资源继续用默认值。所以一份过期的配置（比如还写着改名前的 id）最多只影响自己声明的那几条，不会把整套默认保护一起冲掉。
 
+> 限流触发时的响应不在这份配置里：网关用 `spring.cloud.sentinel.scg.fallback`
+> 返回 429 JSON。Sentinel 1.8.6 自带的 `DefaultBlockRequestHandler` 在 Spring 6.1 下
+> 会 `NoSuchMethodError`，把被限流的请求变成 500，所以必须保留这段 fallback。
+
 ## 2. 使用方法
 
 1. 启动所有服务后，访问 Nacos 控制台: http://localhost:38848/nacos

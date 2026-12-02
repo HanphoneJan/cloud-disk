@@ -74,6 +74,7 @@ cloud-disk/
 │       ├── enums/               # S3 错误码枚举
 │       ├── exception/           # 异常体系（BaseException 及其子类）
 │       ├── storage/             # 存储后端接口与模型（StorageBackend, StorageType 等）
+│       ├── sigv4/               # SigV4 验签、AK/SK 加解密、认证过滤器
 │       └── util/                # 工具类（HotKeyUtil 热点打散）
 ├── gateway/                     # API 网关
 │   └── src/main/java/com/clouddisk/gateway/
