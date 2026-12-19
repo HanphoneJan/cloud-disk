@@ -43,7 +43,12 @@ public class BucketOwnerFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        String bucket = firstPathSegment(request.getRequestURI());
+        String uri = request.getRequestURI();
+        if (uri != null && (uri.equals("/actuator") || uri.startsWith("/actuator/"))) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        String bucket = firstPathSegment(uri);
         if (bucket == null) {
             filterChain.doFilter(request, response);
             return;

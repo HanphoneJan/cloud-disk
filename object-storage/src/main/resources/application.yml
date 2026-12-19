@@ -78,3 +78,13 @@ logging:
   level:
     com.clouddisk: DEBUG
     io.minio: WARN
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never

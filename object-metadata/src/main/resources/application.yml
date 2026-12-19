@@ -59,3 +59,13 @@ xxl:
 logging:
   level:
     com.clouddisk: DEBUG
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never

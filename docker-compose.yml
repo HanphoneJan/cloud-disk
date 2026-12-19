@@ -334,6 +334,9 @@ services:
       REDIS_CLUSTER_NODES: redis-7000:6379,redis-7001:6379,redis-7002:6379,redis-7003:6379,redis-7004:6379,redis-7005:6379
       JVM_OPTS: "-Xms256m -Xmx384m -Dreactor.netty.ioWorkerCount=16 -Dreactor.netty.ioSelectCount=8"
       SPRING_AUTOCONFIGURE_EXCLUDE: org.redisson.spring.starter.RedissonAutoConfigurationV2
+      LOGGING_FILE_NAME: /var/log/cloud-disk/gateway.log
+    volumes:
+      - ${HOME}/opslab/cloud-disk/logs:/var/log/cloud-disk
     networks:
       - cloud-disk-net
     mem_limit: 768M
@@ -380,8 +383,10 @@ services:
       S3_KEY_ENCRYPTION_SECRET: ${S3_KEY_ENCRYPTION_SECRET:-dev-only-change-me-0123456789abcdef}
       JVM_OPTS: "-Xms128m -Xmx256m"
       SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2
+      LOGGING_FILE_NAME: /var/log/cloud-disk/object-storage.log
     volumes:
       - local_storage:/data/local-storage
+      - ${HOME}/opslab/cloud-disk/logs:/var/log/cloud-disk
     networks:
       - cloud-disk-net
     mem_limit: 512M
@@ -423,6 +428,9 @@ services:
       S3_KEY_ENCRYPTION_SECRET: ${S3_KEY_ENCRYPTION_SECRET:-dev-only-change-me-0123456789abcdef}
       JVM_OPTS: "-Xms128m -Xmx256m"
       SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2
+      LOGGING_FILE_NAME: /var/log/cloud-disk/object-metadata.log
+    volumes:
+      - ${HOME}/opslab/cloud-disk/logs:/var/log/cloud-disk
     networks:
       - cloud-disk-net
     mem_limit: 512M

@@ -95,6 +95,20 @@ class BucketOwnerFilterTest {
     }
 
     @Test
+    @DisplayName("Actuator 健康与指标端点不需要用户身份")
+    void shouldPassActuatorEndpoints() throws Exception {
+        for (String path : new String[]{"/actuator", "/actuator/health", "/actuator/prometheus"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest();
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            FilterChain c = mock(FilterChain.class);
+            req.setRequestURI(path);
+            filter.doFilter(req, resp, c);
+            verify(c).doFilter(req, resp);
+            assertEquals(200, resp.getStatus());
+        }
+    }
+
+    @Test
     @DisplayName("首段解析：去掉前导斜杠，取到第一个 / 之前")
     void shouldParseFirstSegment() {
         assertEquals("bucket", BucketOwnerFilter.firstPathSegment("/bucket/a/b.txt"));

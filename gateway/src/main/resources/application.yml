@@ -169,3 +169,13 @@ logging:
   level:
     com.clouddisk: DEBUG
     org.springframework.cloud.gateway: INFO
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
