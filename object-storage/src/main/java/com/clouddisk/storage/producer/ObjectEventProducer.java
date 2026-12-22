@@ -25,6 +25,17 @@ public class ObjectEventProducer {
 
     public void sendObjectCreatedEvent(String bucketName, String objectKey,
             String etag, long size, String md5Hash, String contentType, Long userId) {
+        sendObjectCreatedEvent(bucketName, objectKey, etag, size, md5Hash, contentType, userId, false);
+    }
+
+    /**
+     * @param discardOutboxOnPublishFailure 调用方在发送失败后会回滚已写对象（单段上传）时为 true：
+     *        删掉刚插入的 PENDING 行，避免定时重投给不存在的对象建索引。
+     *        分片 Complete 等不回滚对象的路径传 false，保留 PENDING 供重试。
+     */
+    public void sendObjectCreatedEvent(String bucketName, String objectKey,
+            String etag, long size, String md5Hash, String contentType, Long userId,
+            boolean discardOutboxOnPublishFailure) {
         Map<String, Object> payload = Map.of(
                 "bucketName", bucketName,
                 "objectKey", objectKey,
@@ -34,11 +45,12 @@ public class ObjectEventProducer {
                 "contentType", contentType,
                 "userId", userId != null ? userId : 0L);
 
+        OutboxMessage outbox = null;
         try {
             String payloadJson = objectMapper.writeValueAsString(payload);
 
             // 1. 写入 outbox 表 (PENDING)
-            OutboxMessage outbox = new OutboxMessage()
+            outbox = new OutboxMessage()
                     .setMessageType("OBJECT_CREATED")
                     .setPayload(payloadJson)
                     .setStatus("PENDING")
@@ -57,9 +69,15 @@ public class ObjectEventProducer {
             log.info("OBJECT_CREATED 事件已发送: bucket={}, objectKey={}", bucketName, objectKey);
 
         } catch (AmqpException e) {
-            log.error("RabbitMQ 发送失败，outbox 记录保持 PENDING 待重试: bucket={}, objectKey={}",
-                    bucketName, objectKey, e);
-            throw new RuntimeException("RabbitMQ send failed, outbox PENDING for retry", e);
+            if (discardOutboxOnPublishFailure && outbox != null && outbox.getId() != null) {
+                outboxMessageMapper.deleteById(outbox.getId());
+                log.error("RabbitMQ 发送失败，对象将回滚，已清理 outbox 记录: id={}, bucket={}, objectKey={}",
+                        outbox.getId(), bucketName, objectKey, e);
+            } else {
+                log.error("RabbitMQ 发送失败，outbox 记录保持 PENDING 待重试: bucket={}, objectKey={}",
+                        bucketName, objectKey, e);
+            }
+            throw new RuntimeException("RabbitMQ send failed", e);
         } catch (JsonProcessingException e) {
             log.error("消息序列化失败", e);
             throw new com.clouddisk.common.exception.BaseException(
@@ -94,7 +112,7 @@ public class ObjectEventProducer {
         } catch (AmqpException e) {
             log.error("RabbitMQ 删除事件发送失败，outbox 记录保持 PENDING 待重试: bucket={}, objectKey={}",
                     bucketName, objectKey, e);
-            throw new RuntimeException("RabbitMQ send failed, outbox PENDING for retry", e);
+            throw new RuntimeException("RabbitMQ send failed", e);
         } catch (JsonProcessingException e) {
             log.error("删除事件序列化失败", e);
             throw new com.clouddisk.common.exception.BaseException(

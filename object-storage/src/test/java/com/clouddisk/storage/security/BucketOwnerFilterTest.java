@@ -24,7 +24,7 @@ class BucketOwnerFilterTest {
     @BeforeEach
     void setUp() {
         ownerResolver = mock(BucketOwnerResolver.class);
-        filter = new BucketOwnerFilter(ownerResolver, new ObjectMapper());
+        filter = new BucketOwnerFilter(ownerResolver, new ObjectMapper(), "test-internal-token");
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         chain = mock(FilterChain.class);
@@ -106,6 +106,30 @@ class BucketOwnerFilterTest {
             verify(c).doFilter(req, resp);
             assertEquals(200, resp.getStatus());
         }
+    }
+
+    @Test
+    @DisplayName("服务间令牌放行，无需用户身份与归属查询")
+    void shouldPassInternalToken() throws Exception {
+        request.setRequestURI("/my-bucket/file.txt");
+        request.addHeader(BucketOwnerFilter.INTERNAL_TOKEN_HEADER, "test-internal-token");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verifyNoInteractions(ownerResolver);
+    }
+
+    @Test
+    @DisplayName("错误的内部令牌不放行")
+    void shouldRejectWrongInternalToken() throws Exception {
+        request.setRequestURI("/my-bucket/file.txt");
+        request.addHeader(BucketOwnerFilter.INTERNAL_TOKEN_HEADER, "wrong-token");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain, never()).doFilter(any(), any());
+        assertEquals(403, response.getStatus());
     }
 
     @Test

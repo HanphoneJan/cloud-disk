@@ -28,7 +28,7 @@
 
 - **[S3 API Compatible](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object, Multipart Upload, ListObjectsV2, CopyObject. Browsers use the gateway JWT; machine clients use S3 SigV4 — `aws-cli`/boto3 connect with `--endpoint-url` and path-style addressing. `s3cmd` needs path-style/virtual-host configuration.
 - **[Pluggable Storage Backends](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MinIO / Local filesystem / Alibaba OSS. Each bucket independently selects its storage type. Add new backends by implementing the `StorageBackend` interface.
-- **[Instant Upload](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MD5 + size dedup via Redis, O(1) lookup. 1GB re-upload completes in ~15ms, a 4,666x speedup.
+- **[Instant Upload](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — Bucket + MD5 + size lookup in Redis; skips byte upload only when the same bucket + key already exists, and throttles index-event repair to once per 5 minutes
 - **[Multipart Upload](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — UUID v7 upload IDs (time-ordered, avoids B+tree page splits). Parts state tracked in Redis. MinIO server-side composition via `composeObject`.
 - **[Soft Delete & Recycle Bin](https://docs.hanphone.cn/docs/项目/cloud-disk/事件与一致性.html)** — `NORMAL → RECYCLED (30d) → DELETED` state machine. XXL-Job scheduled cleanup at 3am daily.
 - **[Reactive Non-blocking Gateway](https://docs.hanphone.cn/docs/项目/cloud-disk/网关与鉴权.html)** — Spring Cloud Gateway + `RedissonReactiveClient`. Prevents Netty event loop deadlock from blocking Redis calls. 2,000-concurrency spike test at 0% error rate.
@@ -157,13 +157,14 @@ curl -X PUT http://localhost:38080/my-bucket/hello.txt \
   -H "Content-Type: text/plain" \
   -d "Hello World!"
 
-# Instant upload (MD5 dedup)
+# Instant upload (MD5 lookup; only hits for the same bucket + key)
 MD5=$(md5sum large-file.bin | cut -d' ' -f1)
 curl -X PUT http://localhost:38080/my-bucket/large-file.bin \
   -H "Authorization: Bearer $TOKEN" \
   -H "x-cloud-disk-md5: $MD5" \
   -T large-file.bin
-# Response: { "data": { "instant": true } } if file already exists
+# Response: { "data": { "instant": true } } only for same bucket + same key
+# Same content at a different key is a normal upload: 201 + instant=false
 
 # Download (default: 302 redirect to pre-signed URL; use -L to follow)
 curl -L -X GET http://localhost:38080/my-bucket/hello.txt \

@@ -9,8 +9,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import com.clouddisk.common.sigv4.S3RequestMarker;
 import com.clouddisk.common.sigv4.SigV4Errors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -27,17 +27,29 @@ import java.io.IOException;
  * <p>这层只解决「登录用户能不能动别人的 Bucket」。网关会覆盖 X-User-Id，
  * 但 38081 端口仍直接映射在宿主机上，直连可以随便写这个头 —— 把后端端口
  * 收回内网之前，身份本身仍然是可以伪造的。
+ *
+ * <p>服务间调用（object-metadata 清理回收站时删除对象）使用
+ * {@code X-Internal-Token} 识别，不走用户身份。令牌来自环境变量
+ * {@code INTERNAL_API_TOKEN}，两个服务必须一致。
  */
 @Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-@RequiredArgsConstructor
 public class BucketOwnerFilter extends OncePerRequestFilter {
 
     private static final String USER_ID_HEADER = "X-User-Id";
+    public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 
     private final BucketOwnerResolver ownerResolver;
     private final ObjectMapper objectMapper;
+    private final String internalToken;
+
+    public BucketOwnerFilter(BucketOwnerResolver ownerResolver, ObjectMapper objectMapper,
+            @Value("${clouddisk.internal-token:}") String internalToken) {
+        this.ownerResolver = ownerResolver;
+        this.objectMapper = objectMapper;
+        this.internalToken = internalToken;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -45,6 +57,12 @@ public class BucketOwnerFilter extends OncePerRequestFilter {
 
         String uri = request.getRequestURI();
         if (uri != null && (uri.equals("/actuator") || uri.startsWith("/actuator/"))) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        String internalHeader = request.getHeader(INTERNAL_TOKEN_HEADER);
+        if (internalToken != null && !internalToken.isBlank()
+                && internalHeader != null && internalToken.equals(internalHeader)) {
             filterChain.doFilter(request, response);
             return;
         }

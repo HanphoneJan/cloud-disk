@@ -53,8 +53,9 @@ public class RecycleController {
     @PostMapping("/admin/recycle/{objectId}/restore")
     public Result<Void> restore(
             @PathVariable Long objectId,
-            @RequestParam Long bucketId) {
-        recycleService.restoreObject(objectId, bucketId);
+            @RequestParam Long bucketId,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        recycleService.restoreObject(objectId, bucketId, userId);
         return Result.success();
     }
 

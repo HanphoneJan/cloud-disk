@@ -17,7 +17,7 @@ bash "$SCRIPT_DIR/../data/generate.sh"
 # --- Step 2: Wait for gateway ---
 log_info "Step 2: Waiting for gateway..."
 for i in $(seq 1 30); do
-    if curl -s -o /dev/null "$GATEWAY_URL/health" 2>/dev/null; then
+    if curl -s -o /dev/null "$GATEWAY_URL/actuator/health" 2>/dev/null; then
         log_info "Gateway is up!"
         break
     fi
@@ -57,10 +57,11 @@ done
 
 # --- Step 5: Upload reference files for hotkey test ---
 log_info "Step 5: Uploading reference file for instant-upload / hotkey tests..."
-echo "HOTKEY-BENCHMARK-REFERENCE-FILE-CONTENT-V1" > /tmp/hotkey-ref.bin
+printf %s "HOTKEY-BENCHMARK-REFERENCE-FILE-CONTENT-V1" > /tmp/hotkey-ref.bin
 curl -s -X PUT "$GATEWAY_URL/test-benchmark/hotkey-ref.bin" \
     -H "$AUTH_HEADER" \
     -H "Content-Type: application/octet-stream" \
+    -H "x-cloud-disk-md5: c1560e5590707f03db6849ebcdd0909e" \
     --data-binary @/tmp/hotkey-ref.bin > /dev/null
 log_info "  Reference file uploaded (primed instant-upload cache)"
 
@@ -78,7 +79,7 @@ log_info "  Baseline objects seeded"
 
 # --- Step 6: Health check ---
 log_info "Step 6: Running health check..."
-curl -s "$GATEWAY_URL/health" 2>/dev/null && echo ""
+curl -s "$GATEWAY_URL/actuator/health" 2>/dev/null && echo ""
 log_info "Health check passed"
 
 log_info ""

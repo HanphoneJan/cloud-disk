@@ -7,7 +7,7 @@ public interface RecycleService {
 
     Page<ObjectInfo> listRecycled(Long bucketId, Long userId, int pageNum, int pageSize);
 
-    void restoreObject(Long objectId, Long bucketId);
+    void restoreObject(Long objectId, Long bucketId, Long userId);
 
     void cleanExpiredObjects();
 

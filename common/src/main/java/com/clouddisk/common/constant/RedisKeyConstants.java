@@ -10,6 +10,9 @@ public final class RedisKeyConstants {
     /** 秒传 MD5 缓存 — Hash → objectKey */
     public static final String KEY_UPLOAD_HASH = "upload:hash:";
 
+    /** 秒传命中补发索引事件的节流标记 */
+    public static final String KEY_UPLOAD_INDEX_REPAIR = "upload:index-repair:";
+
     /** 分片上传状态 — Map<partNumber, etag|size> */
     public static final String KEY_PARTS = "parts:";
 

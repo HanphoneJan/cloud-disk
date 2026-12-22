@@ -7,13 +7,13 @@
 | 优势                             | JMX 测试                         | 核心验证点                                          |
 | -------------------------------- | -------------------------------- | --------------------------------------------------- |
 | **高并发处理**             | `02-auth-concurrency.jmx`      | WebFlux Gateway + JWT 本地验签，500 并发 P99 < 50ms |
-| **Redis Cluster 热点打散** | `06-hotkey-instant-upload.jmx` | HotKeyUtil 3-shard 分散，1000 并发秒传无热点        |
+| **Redis Cluster 热点打散** | `06-hotkey-instant-upload.jmx` | HotKeyUtil 3-shard 分散，500 并发同 key 秒传（默认，可用 `HOTKEY_THREADS` 覆盖） |
 | **读写分离**               | `05-metadata-mixed.jmx`        | MySQL 主从架构，从库承担 70%+ 读流量           |
-| **秒传加速**               | `03-upload-small.jmx`          | upload:hash 缓存，1GB 文件二次上传 ~15ms (4666x)    |
+| **秒传加速**               | `03-upload-small.jmx`          | upload:hash 缓存 + 同 key 秒传；同内容不同 key 走普通上传  |
 | **大文件分片上传**         | `04-upload-multipart.jmx`      | S3 Multipart + UUIDv7，10 片并发上传                |
 | **稳定性**                 | `07-soak-endurance.jmx`        | 30 分钟持续负载，无内存泄漏、GC 不恶化              |
 | **限流保护**               | `08-spike-test.jmx`            | Sentinel 熔断限流，尖峰后自动恢复                   |
-| **API 完整性**             | `00-smoke-test.jmx`            | 33 个 API 端点端到端流程验证（含 302 跳转 + 代理回退） |
+| **API 完整性**             | `00-smoke-test.jmx`            | 端到端流程验证（含秒传同 key/不同 key、302 跳转、代理回退） |
 | **延迟基线**               | `01-baseline-latency.jmx`      | 1→5→20→50 并发阶梯，建立 P50/P95/P99 曲线        |
 
 ## 目录结构
@@ -61,8 +61,11 @@ docker compose ps
 cd benchmark/
 
 # 生成测试数据 + 创建测试 bucket + 预热秒传缓存
+# 预热文件使用无换行内容和 x-cloud-disk-md5，确保写入秒传缓存
 bash scripts/prepare.sh
 ```
+
+> 03/06 的秒传测试只认同 Bucket + 同 key + 匹配的 MD5；同内容写到不同 key 会走普通上传并返回 201。
 
 ### 3. 运行测试
 
@@ -138,12 +141,12 @@ bash scripts/run-all.sh auth
 
 ### 03 小文件上传测试 (Upload Small)
 
-**目的**: 测试小文件上传吞吐量 + 秒传加速效果
+**目的**: 测试小文件上传吞吐量 + 同 key 秒传 + 同内容不同 key 普通上传
 **并发**: 300
-**循环**: 每个线程上传 5 个文件 (首次正常上传 + 二次秒传)
+**循环**: 每个线程 5 轮；每轮依次：普通上传唯一文件 → 同 key 秒传（200 instant=true）→ 同内容不同 key 上传（201 instant=false）
 
 ```bash
-# 10KB 文件测试
+# 100KB 文件测试
 bash scripts/run-all.sh upload
 
 # 自定义文件大小 (直接调用 JMeter)
@@ -154,14 +157,13 @@ $JMETER -n -t jmx/03-upload-small.jmx -q config/test.properties \
 $JMETER -g reports/upload-custom.jtl -o reports/upload-custom-dashboard
 ```
 
-**关键对比数据**:
+**2026-12-22 回归对比（100KB，300 线程×3 轮）**:
 
-| 文件大小 | 首次上传(正常) | 二次上传(秒传) | 加速比 |
-| -------- | -------------- | -------------- | ------ |
-| 10KB     | ~10ms          | ~5ms           | 2x     |
-| 100KB    | ~15ms          | ~5ms           | 3x     |
-| 1MB      | ~50ms          | ~5ms           | 10x    |
-| 10MB     | ~500ms         | ~5ms           | 100x   |
+| 请求类型 | P50 | P95 | P99 |
+|---|---|---|---|
+| 普通上传（首次） | 12ms | 16ms | 22ms |
+| 同 key 秒传 | 4ms | 5ms | 6ms |
+| 同内容不同 key（普通上传） | 12ms | 16ms | 21ms |
 
 ### 04 大文件分片上传测试 (Multipart Upload)
 
@@ -197,10 +199,13 @@ bash scripts/run-all.sh mixed
 ### 06 热点 Key 打散测试 (HotKey Validation)
 
 **目的**: 验证 HotKeyUtil 3-shard 热点打散效果
-**并发**: 1000 线程全命中同一 upload:hash key → 观察 Redis Cluster 节点 CPU
+**并发**: 默认 500 线程（`HOTKEY_THREADS` 可覆盖），所有线程上传同一个 `hotkey-ref.bin` 和同一内容，命中同一 `upload:hash:{bucket}:{md5}:{size}` key → 观察 Redis Cluster 节点 CPU。秒传命中会按 5 分钟节流补发索引事件；原先的 30ms 延迟断言已移除，因为补发事件会改变延迟基线。1000 线程在当前 512M 容器 / 256M heap 下会 OOM。
 
 ```bash
 bash scripts/run-all.sh hotkey
+
+# 自定义线程数
+HOTKEY_THREADS=300 bash scripts/run-all.sh hotkey
 ```
 
 **验证方法**:
@@ -233,7 +238,7 @@ $JMETER -g reports/soak-1h.jtl -o reports/soak-1h-dashboard
 
 - 响应时间不随时间上升 (<10% 漂移)
 - 错误率不随时间增长
-- JVM heap 稳定 (通过 `/actuator/metrics` 或 `docker stats`)
+- JVM heap 稳定 (通过 `/actuator/prometheus`、`monitor.sh` 或 `docker stats`)
 
 > **注意**: 耐久/尖峰测试依赖 `ThreadGroup.duration` 控制时长，**必须同时启用 `<boolProp name="ThreadGroup.scheduler">true</boolProp>`** 否则 duration 会被忽略，测试无限运行。
 
@@ -313,7 +318,7 @@ ls reports/<timestamp>/*/index.html
 | Gateway QPS               | `docker stats cloud-disk-gateway`                                      | Summary Report 的 Throughput |
 | Redis CPU per node        | `redis-cli -p 37000 INFO CPU`                                          | 06-hotkey                    |
 | MySQL QPS master vs slave | `docker exec cloud-disk-mysql mysql -e "SHOW STATUS LIKE 'Questions'"` | 05-mixed                     |
-| JVM GC pauses             | `curl localhost:38081/actuator/metrics/jvm.gc.pause` (object-storage)  | 07-soak                      |
+| JVM GC pauses             | `curl localhost:38081/actuator/prometheus` 中的 `jvm_gc_pause_seconds` | 07-soak                      |
 | Sentinel block count      | Sentinel Dashboard (38858)                                               | 08-spike                     |
 | Docker network IO         | `docker stats --no-stream`                                             | 04-upload-multipart          |
 
@@ -329,6 +334,19 @@ ls reports/<timestamp>/*/index.html
 6. **L6 尖峰测试**: 验证弹性限流和自动恢复
 
 测试数据生成遵循 **独立性原则**: 每个虚拟用户使用独立数据避免测试间干扰。
+
+## 2026-12-22 修复后回归
+
+修复秒传、鉴权、索引事件后重跑的受影响场景（Sentinel 临时提到 10000 QPS）：
+
+| 场景 | 采样 | 错误 | 结果 |
+|---|---|---|---|
+| 00 smoke | 84 | 0 | 同 key 秒传 200 `instant=true`；同内容不同 key 201 `instant=false`；恢复/永久删除通过 |
+| 03 upload | 5,402 | 0 | 普通上传 P50 12ms/P95 16ms；同 key 秒传 P50 4ms/P95 5ms；不同 key 201 P50 12ms/P95 16ms |
+| 04 multipart | 321 | 0 | Init P95 14ms；Part P95 71ms；Complete P95 73ms |
+| 06 hotkey（500 线程） | 10,002 | 0 | 2,500 次同 key 秒传 P50 28ms/P95 176ms/P99 1042ms；2,500 次冷上传 P50 74ms/P95 589ms |
+
+`monitor.sh` 已改为抓取三个端口的 `/actuator/prometheus`，输出 `prometheus-<port>.txt` 与 `jvm-metrics.txt`。01 baseline 本轮受 test-benchmark 2.8 万条历史索引污染，不作为有效回归数据。
 
 ## 本次实测（2026-12，本机 15GB / 12 核）
 

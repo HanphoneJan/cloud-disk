@@ -14,7 +14,7 @@ make config
 make package        # mvn clean package（含测试）
 make package-fast   # mvn clean package -DskipTests（跳过测试）
 make test           # mvn clean test
-mvn -o test         # 离线跑全部单测（当前 115 项）
+mvn -o test         # 离线跑全部单测（当前 136 项）
 make clean          # mvn clean
 
 # 初次启动全部服务
@@ -134,7 +134,7 @@ docker compose up -d --no-deps gateway
 | 端口 38080 被占用 | 残留 JMeter 进程 | `pkill -f ApacheJMeter.jar` |
 | `docker compose build` 失败 | Docker Hub 不可达 | 使用 `docker cp` 直接部署 JAR：`docker cp target/*.jar <container>:/app/app.jar && docker compose restart <service>` |
 | 登录返回 500 | 密码错误 | admin 密码是 `123456`（见 sql/init.sql），非 admin123 |
-| Gateway 无 /health 端点 | 未引入 Actuator 依赖 | 用 `POST /login` 验证可用性 |
+| Actuator 健康端点无响应 | 查看对应容器日志与端口 | 三个服务都提供 `/actuator/health`；`/actuator` 免鉴权放行，仅用于存活/指标检查 |
 | `make` 报 error 127 | Makefile 中 `source` 是 bash 内建命令 | Makefile 已配置 `SHELL := /bin/bash` |
 | JMeter 报告生成: "Begin size 1 != fixed size 5" | JMeter < 5.5 + JDK 17+ 不兼容 (JMeter Bug #65838) | 升级 JMeter 到 5.6.3+ |
 | JMeter setUp-Login token 不生效 (全 401) | SetupThreadGroup 缺少 `<elementProp name="ThreadGroup.main_controller">`，JMeter 5.6.3 严格要求 | 在 setUp ThreadGroup 中添加 LoopController 子元素 |
@@ -200,7 +200,7 @@ Client → Gateway (38080) → object-storage (38081)  [data plane: upload/downl
 
 **StorageBackend interface** ([common/.../storage/StorageBackend.java](common/src/main/java/com/clouddisk/common/storage/StorageBackend.java)) — Pluggable backends: `MinioStorageBackend`, `LocalStorageBackend`, `OssStorageBackend`. Each bucket has a `storage_type` column (MINIO/LOCAL/OSS). `StorageBackendFactory.getBackend(bucketName)` resolves the type via Redis cache → MySQL fallback.
 
-**HotKeyUtil** ([common/.../util/HotKeyUtil.java](common/src/main/java/com/clouddisk/common/util/HotKeyUtil.java)) — Redis Cluster hot-key sharding: creates 3 hash-tag copies (`{shard:0}:...`, `{shard:1}:...`, `{shard:2}:...`) so reads randomly pick one replica and writes go to all 3. Used for instant-upload hash cache and bucket-storage-type cache.
+**HotKeyUtil** ([common/.../util/HotKeyUtil.java](common/src/main/java/com/clouddisk/common/util/HotKeyUtil.java)) — Redis Cluster hot-key sharding: creates 3 hash-tag copies (`{shard:0}:...`, `{shard:1}:...`, `{shard:2}:...`) so reads randomly pick one replica and writes go to all 3. Used for instant-upload hash cache and bucket-storage-type cache; instant hits only reuse the requested key and throttle index-repair events per 5 minutes.
 
 **Outbox pattern** — `ObjectServiceImpl` writes to `outbox_table` (PENDING) then sends via `ObjectEventProducer` to RabbitMQ. `OutboxRetryService` (XXL-Job `outboxRetryHandler`, every 30s) retries failed sends; `outboxDeadCleanupHandler` (every 1h) cleans up expired dead letters. `object-metadata` consumes these events via `ObjectCreatedConsumer` to maintain `object_info` indexes.
 
@@ -211,7 +211,8 @@ Client → Gateway (38080) → object-storage (38081)  [data plane: upload/downl
 ### Redis key schema
 
 All keys defined in [RedisKeyConstants](common/src/main/java/com/clouddisk/common/constant/RedisKeyConstants.java):
-- `upload:hash:{md5}:{size}` — Instant upload cache, HotKeyUtil sharded (365-day TTL)
+- `upload:hash:{bucket}:{md5}:{size}` — Instant upload cache, HotKeyUtil sharded (365-day TTL); requires same bucket + same object key
+- `upload:index-repair:{bucket}:{md5}:{size}` — 5-minute throttle for instant-hit index event repair
 - `parts:{uploadId}` — Multipart upload part state, Redis Hash (24h TTL)
 - `bucket:storage:{bucketName}` — Bucket → storage type mapping, HotKeyUtil sharded (1h TTL)
 - `buckets:list:{userId}` — Bucket list cache (deleted on create; no reader/writer path)
@@ -283,12 +284,12 @@ Key resource allocations (from docker-compose.yml):
 
 ### Tests
 
-每个模块的单元测试都在 `src/test/java`，`mvn -o test` 115 项：
+每个模块的单元测试都在 `src/test/java`，`mvn -o test` 136 项：
 
 - `gateway` — `AuthFilterTest` 钉住 JWT/SigV4 分流，尤其是「只带 `X-Amz-Signature` 不能绕过鉴权」。
 - `common` — SigV4 验签（向量来自 botocore，不是自签自验）、验签过滤器、SK 加解密。
-- `object-storage` — 归属过滤器与缓存、AK 查询、S3 XML 请求解析、S3 响应语义（错误/复制/分片）。
-- `object-metadata` — Bucket 归属校验、Access Key 签发/吊销、SK 不外泄。
+- `object-storage` — 归属过滤器与缓存、AK 查询、S3 XML 请求解析、S3 响应语义（错误/复制/分片）、秒传与事件发布。
+- `object-metadata` — Bucket 归属校验、Access Key 签发/吊销、SK 不外泄、回收站归属校验与分享归属校验、索引消费者状态恢复。
 
 端到端另跑 `scripts/s3/smoke.py` / `negative.py`（见 `docs/s3-sigv4.md`），单测不替代它。
 

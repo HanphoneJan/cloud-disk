@@ -38,14 +38,15 @@ log_info "Collecting MySQL status..."
 docker exec cloud-disk-mysql mysql -uroot -proot123 -e "SHOW STATUS LIKE '%Threads%'; SHOW STATUS LIKE '%Questions%'; SHOW STATUS LIKE '%Slow%';" 2>/dev/null \
     > "$OUTPUT_DIR/mysql-status.txt" || true
 
-# --- JVM via Actuator (if available) ---
-log_info "Collecting JVM metrics..."
+# --- JVM / HTTP via Prometheus actuator ---
+log_info "Collecting Prometheus metrics (38080/38081/38082)..."
+: > "$OUTPUT_DIR/jvm-metrics.txt"
 for svc in 38080 38081 38082; do
-    curl -s "http://localhost:$svc/actuator/metrics/jvm.memory.used" 2>/dev/null >> "$OUTPUT_DIR/jvm-metrics.json" || true
-    echo "" >> "$OUTPUT_DIR/jvm-metrics.json"
-    curl -s "http://localhost:$svc/actuator/metrics/jvm.gc.pause" 2>/dev/null >> "$OUTPUT_DIR/jvm-metrics.json" || true
+    curl -s "http://localhost:$svc/actuator/prometheus" > "$OUTPUT_DIR/prometheus-$svc.txt" 2>/dev/null || true
+    grep -E '^(jvm_memory_used_bytes|jvm_gc_pause_seconds|process_cpu_usage|process_uptime_seconds|http_server_requests_seconds|hikaricp_connections)' \
+        "$OUTPUT_DIR/prometheus-$svc.txt" 2>/dev/null | sed "s/^/[port=$svc] /" >> "$OUTPUT_DIR/jvm-metrics.txt" || true
 done
 
 wait
 log_info "Monitoring complete."
-log_info "Key files: docker-stats.log, redis-info.txt, mysql-status.txt"
+log_info "Key files: docker-stats.log, redis-info.txt, mysql-status.txt, jvm-metrics.txt, prometheus-3808{0,1,2}.txt"

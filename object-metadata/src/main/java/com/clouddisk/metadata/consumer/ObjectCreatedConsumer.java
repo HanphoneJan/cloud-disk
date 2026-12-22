@@ -66,11 +66,13 @@ public class ObjectCreatedConsumer {
             objectInfoMapper.update(null,
                     new LambdaUpdateWrapper<ObjectInfo>()
                             .eq(ObjectInfo::getId, existing.getId())
+                            .eq(ObjectInfo::getBucketId, bucket.getId())
                             .set(ObjectInfo::getEtag, etag)
                             .set(ObjectInfo::getSize, size)
                             .set(ObjectInfo::getContentType, contentType)
                             .set(ObjectInfo::getMd5Hash, md5Hash)
-                            .set(ObjectInfo::getUploadUserId, userId != null ? userId : 0L));
+                            .set(ObjectInfo::getUploadUserId, userId != null ? userId : 0L)
+                            .set(ObjectInfo::getStatus, ObjectInfo.Status.NORMAL));
         } else {
             ObjectInfo info = new ObjectInfo();
             info.setBucketId(bucket.getId());

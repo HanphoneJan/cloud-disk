@@ -725,6 +725,7 @@ public final class RedisKeyConstants {
     private RedisKeyConstants() {}
 
     public static final String KEY_UPLOAD_HASH = "upload:hash:";
+    public static final String KEY_UPLOAD_INDEX_REPAIR = "upload:index-repair:";
     public static final String KEY_PARTS = "parts:";
     public static final int UPLOAD_HASH_TTL_DAYS = 365;
 }
@@ -864,9 +865,9 @@ curl -v -X PUT http://localhost:38080/my-bucket/hello.txt \
   -H "Content-Length: 12" \
   -d "Hello World!"
 
-# 秒传（携带 MD5 头）
+# 秒传（携带 MD5 头；同 Bucket 同 key 已存在时才命中）
 MD5=$(echo -n "Hello World!" | md5sum | cut -d' ' -f1)
-curl -v -X PUT http://localhost:38080/my-bucket/hello2.txt \
+curl -v -X PUT http://localhost:38080/my-bucket/hello.txt \
   -H "Authorization: Bearer $TOKEN" \
   -H "x-cloud-disk-md5: $MD5" \
   -H "Content-Type: text/plain" \

@@ -36,6 +36,7 @@ services:
       XXL_JOB_TOKEN: ${XXL_JOB_TOKEN:-cloud-disk-token}
       XXL_JOB_APPNAME: object-storage
       XXL_JOB_EXECUTOR_PORT: 38091
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-cloud-disk-internal-token}
       JVM_OPTS: "-Xms128m -Xmx256m"
 
   # ========== object-metadata (控制面) ==========
@@ -67,5 +68,6 @@ services:
       XXL_JOB_TOKEN: ${XXL_JOB_TOKEN:-cloud-disk-token}
       XXL_JOB_APPNAME: object-metadata
       XXL_JOB_EXECUTOR_PORT: 38092
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-cloud-disk-internal-token}
       JWT_SECRET: ${JWT_SECRET:-cloud-disk-jwt-secret-key-2026-must-be-256-bits!!}
       JVM_OPTS: "-Xms128m -Xmx256m"

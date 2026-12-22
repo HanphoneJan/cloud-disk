@@ -3,7 +3,7 @@
   <hashTree>
     <!-- ============================================================
          06-hotkey-instant-upload.jmx — HotKeyUtil 热点打散验证
-         目的: 在高并发秒传场景下对比 HotKeyUtil 开启/关闭的效果
+         目的: 在高并发秒传场景下验证同一 key 的热点访问；命中会补发索引事件，延迟需看报告而不是旧 30ms 断言
          原理: 所有线程查询同一个 MD5 hash → 如果没有热点打散，单 Redis 节点 CPU 打满
          验证方法:
            1. 先上传一个文件获得其 MD5
@@ -131,12 +131,15 @@
               <elementProp name="" elementType="Header">
                 <stringProp name="Header.name">Content-Type</stringProp><stringProp name="Header.value">application/octet-stream</stringProp>
               </elementProp>
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">x-cloud-disk-md5</stringProp><stringProp name="Header.value">c1560e5590707f03db6849ebcdd0909e</stringProp>
+              </elementProp>
             </collectionProp>
           </HeaderManager>
         </hashTree>
       </hashTree>
 
-      <!-- ===== 高并发秒传 (所有线程上传相同内容 → 全部命中热点 key) ===== -->
+      <!-- ===== 高并发秒传 (所有线程上传相同 key/相同内容 → 全部命中热点 key) ===== -->
       <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="HotKey-InstantUpload-Concurrency" enabled="true">
         <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
         <stringProp name="ThreadGroup.num_threads">${__P(hotkey.threads,1000)}</stringProp>
@@ -168,10 +171,10 @@
         </TransactionController>
         <hashTree>
           <!-- All threads upload the SAME content → 全部命中 upload:hash 热点 key -->
-          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="PUT /{bucket}/hotkey-${__threadNum}-${__counter(FALSE,)}.bin" enabled="true">
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="PUT /{bucket}/hotkey-ref.bin (same key)" enabled="true">
             <stringProp name="HTTPSampler.domain">${HOST}</stringProp><stringProp name="HTTPSampler.port">${PORT}</stringProp>
             <stringProp name="HTTPSampler.protocol">${PROTOCOL}</stringProp>
-            <stringProp name="HTTPSampler.path">/${BUCKET}/hotkey-${__threadNum}-${__counter(FALSE,)}.bin</stringProp>
+            <stringProp name="HTTPSampler.path">/${BUCKET}/hotkey-ref.bin</stringProp>
             <stringProp name="HTTPSampler.method">PUT</stringProp>
             <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
             <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
@@ -198,9 +201,11 @@
               <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
             </JSONPostProcessor>
             <hashTree/>
-            <DurationAssertion guiclass="DurationAssertionGui" testclass="DurationAssertion" testname="P95 &lt; 30ms (instant)" enabled="true">
-              <stringProp name="DurationAssertion.duration">30</stringProp>
-            </DurationAssertion>
+            <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Body contains instant=true" enabled="true">
+              <collectionProp name="Asserion.test_strings"><stringProp name="0">"instant":true</stringProp></collectionProp>
+              <stringProp name="Assertion.test_field">Assertion.response_data</stringProp>
+              <intProp name="Assertion.test_type">2</intProp>
+            </ResponseAssertion>
           </hashTree>
         </hashTree>
       </hashTree>

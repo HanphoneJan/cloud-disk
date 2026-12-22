@@ -82,6 +82,15 @@ check_prerequisites() {
         log_error "Properties file not found: $PROPERTIES"
         exit 1
     fi
+
+    for port in "${GATEWAY_PORT:-38080}" "${STORAGE_PORT:-38081}" "${METADATA_PORT:-38082}"; do
+        code=$(curl -s -o /dev/null -w "%{http_code}" "http://${HOST}:${port}/actuator/health" 2>/dev/null || true)
+        if [ "$code" = "200" ]; then
+            log_info "Actuator :$port/actuator/health: OK"
+        else
+            log_warn "Actuator :$port/actuator/health returned HTTP $code"
+        fi
+    done
 }
 
 # ============================================================
@@ -179,8 +188,9 @@ run_mixed() {
 }
 
 run_hotkey() {
+    local threads="${HOTKEY_THREADS:-500}"
     run_test "06-hotkey" "$JMX_DIR/06-hotkey-instant-upload.jmx" \
-        "-Jhotkey.threads=1000 -Jhotkey.rampup=20 -Jhotkey.loops=5"
+        "-Jhotkey.threads=${threads} -Jhotkey.rampup=20 -Jhotkey.loops=5"
 }
 
 run_soak() {

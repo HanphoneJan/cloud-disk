@@ -197,7 +197,7 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `GET/HEAD /{bucket}/{*objectKey}`                       | JWT  | object-storage  |
 | `PUT/DELETE/POST /{bucket}/{*objectKey}`                | JWT  | object-storage  |
 
-> **鉴权说明**：Gateway AuthFilter 放行 `/login`、`/register`、`/logout`、`/health`、`/share/**`、`/actuator/**`。其中 `/register`、`/health`、`/actuator/**` 没有对应端点（业务服务未引入 Actuator），放行是空转。其余路径需携带 `Authorization: Bearer <token>` 请求头。
+> **鉴权说明**：Gateway AuthFilter 放行 `/login`、`/register`、`/logout`、`/health`、`/share/**`、`/actuator/**`。其中 `/register`、`/health` 没有对应 Controller；`/actuator/**` 已由三个服务的 Actuator 提供（`health`、`info`、`prometheus`）。其余路径需携带 `Authorization: Bearer <token>` 请求头。
 >
 > **SigV4 请求**：`Authorization: AWS4-HMAC-SHA256 …` 或带完整 `X-Amz-Algorithm` 查询参数的请求会跳过网关 JWT，由 `object-storage` / `object-metadata` 里的 `SigV4AuthFilter` 验签并注入 `X-User-Id`。路由统一带 `PreserveHostHeader`，签名覆盖 Host。
 
@@ -246,6 +246,7 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `XXL_JOB_APPNAME`       | `object-storage`                       | XXL-Job 执行器名称                  |
 | `XXL_JOB_EXECUTOR_PORT` | `38091`                                | XXL-Job 执行器端口                  |
 | `S3_KEY_ENCRYPTION_SECRET` | —                                    | Access Key 的 SK 加密主密钥（两个业务服务必须一致） |
+| `INTERNAL_API_TOKEN` | `cloud-disk-internal-token` | 服务间内部调用令牌（object-metadata → object-storage 删除对象，两个业务服务必须一致） |
 
 #### object-metadata
 
@@ -270,6 +271,7 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `XXL_JOB_APPNAME`       | `object-metadata`                      | XXL-Job 执行器名称       |
 | `XXL_JOB_EXECUTOR_PORT` | `38092`                                | XXL-Job 执行器端口       |
 | `S3_KEY_ENCRYPTION_SECRET` | —                                     | Access Key 的 SK 加密主密钥（缺失则启动失败） |
+| `INTERNAL_API_TOKEN` | `cloud-disk-internal-token` | 内部调用令牌（与 object-storage 一致，用于回收站删除） |
 
 > **老数据卷需要补列**：`sql/init.sql` 只在空卷初始化时执行。已有环境如果缺 `access_key` 表或 `share_link.user_id` 列，`/api/access-keys` 与全部分享接口会 500（`Unknown column`）。补完 DDL 要重启 `object-metadata`——ShardingSphere 缓存表结构，光 `ALTER` 不生效。
 
@@ -394,15 +396,15 @@ OSS 后端需配置 `OSS_ACCESS_KEY_ID` 和 `OSS_ACCESS_KEY_SECRET` 环境变量
 
 ### 5.1 各服务健康检查端点
 
-三个业务服务都没有引入 Actuator，`/actuator/health` 不存在（网关只是放行了这个前缀，没有对应端点）。可用的是：
+三个业务服务都已引入 Actuator 和 Prometheus 依赖，并在业务端口暴露 `health`、`info`、`prometheus`（`management.endpoints.web.exposure.include`）。可用的是：
 
 | 服务            | 检查方式 |
 | --------------- | -------- |
-| Gateway         | `POST http://localhost:38080/login`（验证网关与 metadata 都可用） |
-| object-storage  | `docker compose ps` 看容器 `Up`；没有 HTTP 健康端点 |
-| object-metadata | `docker compose ps` 看容器 `Up`，或 `POST /login` |
+| Gateway         | `http://localhost:38080/actuator/health`，或 `POST /login` |
+| object-storage  | `http://localhost:38081/actuator/health`（`docker compose ps` 只看 `Up`） |
+| object-metadata | `http://localhost:38082/actuator/health`（`docker compose ps` 只看 `Up`，或 `POST /login`） |
 
-如果要给业务服务加健康检查，先在 `pom.xml` 引入 `spring-boot-starter-actuator`，再给 compose 配 `healthcheck`；当前没有这两步。
+`/actuator/**` 在网关与 `BucketOwnerFilter` 中都免鉴权放行。compose 目前仍未给业务服务配 `healthcheck`，需要接入编排时在 `docker-compose.yml` 补上；Actuator 依赖已在 `pom.xml` 中。
 
 Gateway 验证示例：
 
@@ -642,7 +644,7 @@ curl -X PUT http://localhost:38080/my-bucket/large-file.bin \
 }
 ```
 
-> `instant: true` 表示秒传命中（文件已存在，无需实际上传）；`instant: false` 表示实际写入 MinIO。
+> `instant: true` 表示秒传命中（仅同 Bucket + 同 key + MD5 命中时返回，无需实际上传）；`instant: false` 表示实际写入存储（同内容不同 key 也走普通上传，返回 201）。
 
 #### 6.2.2 下载对象 (GetObject)
 

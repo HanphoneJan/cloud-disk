@@ -27,7 +27,8 @@ public interface ObjectService {
 
     List<String> deleteObjects(String bucketName, List<String> keys);
 
-    Map<String, String> copyObject(String srcBucket, String srcKey, String destBucket, String destKey);
+    Map<String, String> copyObject(String srcBucket, String srcKey, String destBucket, String destKey,
+            Long userId);
 
     /**
      * 生成预签名 URL

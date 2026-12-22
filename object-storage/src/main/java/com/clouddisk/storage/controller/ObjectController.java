@@ -200,8 +200,9 @@ public class ObjectController {
             @PathVariable String bucket,
             @PathVariable String objectKey,
             @RequestHeader("x-copy-source") String copySource,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             HttpServletRequest request) {
-        return copyObject(bucket, objectKey, copySource, request);
+        return copyObject(bucket, objectKey, copySource, request, userId);
     }
 
     /** S3 客户端发的是 x-amz-copy-source，值是 URL 编码过的 /{srcBucket}/{srcKey}。 */
@@ -210,12 +211,13 @@ public class ObjectController {
             @PathVariable String bucket,
             @PathVariable String objectKey,
             @RequestHeader("x-amz-copy-source") String copySource,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             HttpServletRequest request) {
-        return copyObject(bucket, objectKey, copySource, request);
+        return copyObject(bucket, objectKey, copySource, request, userId);
     }
 
     private ResponseEntity<?> copyObject(String bucket, String objectKey,
-            String copySource, HttpServletRequest request) {
+            String copySource, HttpServletRequest request, Long userId) {
         String path = URLDecoder.decode(copySource, StandardCharsets.UTF_8);
         if (path.startsWith("/")) path = path.substring(1);
         int slashIndex = path.indexOf('/');
@@ -227,7 +229,7 @@ public class ObjectController {
         String srcBucket = path.substring(0, slashIndex);
         String srcKey = path.substring(slashIndex + 1);
 
-        Map<String, String> result = objectService.copyObject(srcBucket, srcKey, bucket, objectKey);
+        Map<String, String> result = objectService.copyObject(srcBucket, srcKey, bucket, objectKey, userId);
         if (S3RequestMarker.isS3(request)) {
             String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
                     + "<CopyObjectResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"

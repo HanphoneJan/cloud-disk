@@ -56,7 +56,12 @@ public class RecycleServiceImpl implements RecycleService {
     }
 
     @Override
-    public void restoreObject(Long objectId, Long bucketId) {
+    public void restoreObject(Long objectId, Long bucketId, Long userId) {
+        BucketInfo bucket = bucketInfoMapper.selectById(bucketId);
+        if (bucket == null || bucket.getOwnerUserId() == null
+                || !bucket.getOwnerUserId().equals(userId)) {
+            throw new BaseException(S3ErrorCode.ACCESS_DENIED, "Access Denied.");
+        }
         ObjectInfo obj = objectInfoMapper.selectOne(
                 new LambdaQueryWrapper<ObjectInfo>()
                         .eq(ObjectInfo::getId, objectId)
@@ -96,28 +101,25 @@ public class RecycleServiceImpl implements RecycleService {
             }
 
             log.info("回收站过期清理: 本批次 {} 个过期对象", expired.size());
+            int failed = 0;
             for (ObjectInfo obj : expired) {
+                // 物理删除存储文件：404 视为文件已不存在；其它失败保留 RECYCLED 行等下一轮
+                try {
+                    BucketInfo bucket = bucketInfoMapper.selectById(obj.getBucketId());
+                    if (bucket != null) {
+                        deleteStorageObject(bucket.getBucketName(), obj.getObjectKey());
+                    }
+                } catch (Exception e) {
+                    log.error("回收站清理: 物理删除文件失败, 稍后重试: bucket={}, key={}",
+                            obj.getBucketId(), obj.getObjectKey(), e);
+                    failed++;
+                    continue;
+                }
+
                 objectInfoMapper.update(null,
                         new LambdaUpdateWrapper<ObjectInfo>()
                                 .eq(ObjectInfo::getId, obj.getId())
                                 .set(ObjectInfo::getStatus, ObjectInfo.Status.DELETED));
-
-                // 物理删除 MinIO 文件
-                try {
-                    BucketInfo bucket = bucketInfoMapper.selectById(obj.getBucketId());
-                    if (bucket != null) {
-                        String key = stripLeadingSlash(obj.getObjectKey());
-                        restTemplate.delete("http://object-storage:38081/{bucket}/{objectKey}",
-                                bucket.getBucketName(), key);
-                    }
-                } catch (org.springframework.web.client.HttpClientErrorException e) {
-                    log.warn("回收站清理: object-storage 返回 4xx (文件可能已不存在): bucket={}, key={}, status={}",
-                            obj.getBucketId(), obj.getObjectKey(), e.getStatusCode().value());
-                } catch (Exception e) {
-                    log.error("回收站清理: 物理删除文件失败, 稍后重试: bucket={}, key={}",
-                            obj.getBucketId(), obj.getObjectKey(), e);
-                    continue;
-                }
 
                 objectInfoMapper.delete(
                         new LambdaQueryWrapper<ObjectInfo>()
@@ -127,7 +129,7 @@ public class RecycleServiceImpl implements RecycleService {
                 processed++;
             }
 
-            if (expired.size() < batchSize) {
+            if (expired.size() < batchSize || failed == expired.size()) {
                 break;
             }
         }
@@ -153,14 +155,9 @@ public class RecycleServiceImpl implements RecycleService {
             throw new BaseException(S3ErrorCode.ACCESS_DENIED, "无权删除此对象");
         }
 
-        // 调用 object-storage 删除 MinIO 文件（文件可能已在软删除时被移除，忽略 4xx 错误）
+        // 调用 object-storage 删除 MinIO 文件（404 视为文件已不存在，其它错误不删索引）
         try {
-            String key = stripLeadingSlash(obj.getObjectKey());
-            restTemplate.delete("http://object-storage:38081/{bucket}/{objectKey}",
-                    bucket.getBucketName(), key);
-        } catch (org.springframework.web.client.HttpClientErrorException e) {
-            log.warn("永久删除: object-storage 返回 4xx (文件可能已不存在): bucket={}, key={}, status={}",
-                    bucket.getBucketName(), obj.getObjectKey(), e.getStatusCode().value());
+            deleteStorageObject(bucket.getBucketName(), obj.getObjectKey());
         } catch (Exception e) {
             log.error("调用 object-storage 删除文件失败: bucket={}, key={}",
                     bucket.getBucketName(), obj.getObjectKey(), e);
@@ -191,12 +188,11 @@ public class RecycleServiceImpl implements RecycleService {
 
             for (ObjectInfo obj : recycled) {
                 try {
-                    String key = stripLeadingSlash(obj.getObjectKey());
-                    restTemplate.delete("http://object-storage:38081/{bucket}/{objectKey}",
-                            bucket.getBucketName(), key);
-                } catch (org.springframework.web.client.HttpClientErrorException e) {
-                    log.warn("清空回收站: object-storage 返回 4xx (文件可能已不存在): bucket={}, key={}, status={}",
-                            bucket.getBucketName(), obj.getObjectKey(), e.getStatusCode().value());
+                    deleteStorageObject(bucket.getBucketName(), obj.getObjectKey());
+                } catch (Exception e) {
+                    log.error("清空回收站: 删除文件失败，跳过该对象: bucket={}, key={}",
+                            bucket.getBucketName(), obj.getObjectKey(), e);
+                    continue;
                 }
                 try {
                     objectInfoMapper.delete(
@@ -218,5 +214,19 @@ public class RecycleServiceImpl implements RecycleService {
             return key.substring(1);
         }
         return key;
+    }
+
+    /**
+     * 调 object-storage 删除对象。404 视为文件已不存在；其它错误继续上抛，
+     * 由调用方决定保留索引行还是报错。内部令牌由 RestTemplate 拦截器统一注入。
+     */
+    private void deleteStorageObject(String bucketName, String objectKey) {
+        String key = stripLeadingSlash(objectKey);
+        try {
+            restTemplate.delete("http://object-storage:38081/{bucket}/{objectKey}",
+                    bucketName, key);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            log.warn("object-storage 返回 404，文件已不存在: bucket={}, key={}", bucketName, objectKey);
+        }
     }
 }

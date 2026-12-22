@@ -381,7 +381,7 @@ class ObjectControllerTest {
         @Test
         @DisplayName("CopyObject：认 x-amz-copy-source，回 CopyObjectResult XML")
         void copyReturnsXml() throws Exception {
-            when(objectService.copyObject(anyString(), anyString(), anyString(), anyString()))
+            when(objectService.copyObject(anyString(), anyString(), anyString(), anyString(), any()))
                     .thenReturn(java.util.Map.of("etag", "etag-copy"));
 
             mockMvc.perform(put("/{bucket}/{objectKey}", "my-bucket", "copy.txt")

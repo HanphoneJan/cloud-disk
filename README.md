@@ -28,7 +28,7 @@
 
 - **[S3 形状的 API](docs/deployment.md#6-完整-api-接口文档)** — PUT/GET/DELETE Bucket & Object、Multipart Upload、ListObjectsV2、CopyObject。浏览器走网关 JWT，机器客户端走 S3 SigV4：`aws-cli`、boto3 加 `--endpoint-url` 即可接入（path-style）
 - **[多存储后端可插拔](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — MinIO / 本地文件系统 / 阿里云 OSS，每个 Bucket 独立选择存储类型，新增后端只需实现 `StorageBackend` 接口
-- **[秒传 (Instant Upload)](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — 基于 MD5 + 文件大小联合去重，Redis O(1) 判定，1GB 文件重复上传仅需 ~15ms，加速比 4,666×
+- **[秒传 (Instant Upload)](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — 基于 Bucket + MD5 + 文件大小查 Redis，同 Bucket 同 key 二次上传直接复用对象；命中时按 5 分钟节流补发索引事件
 - **[分片上传](https://docs.hanphone.cn/docs/项目/cloud-disk/存储数据面.html)** — UUID v7 上传 ID（时间有序；落库时可减少 B+ 树叶分裂，当前分片表未使用），Redis 维护分片状态，MinIO 服务端 composeObject 合并
 - **[软删除 + 回收站记录](https://docs.hanphone.cn/docs/项目/cloud-disk/事件与一致性.html)** — `NORMAL → RECYCLED（30天）→ DELETED` 状态机，XXL-Job 每天凌晨 3 点清理过期记录。删除时字节已移除，恢复只恢复 `object_info` 状态
 - **[响应式全链路非阻塞](https://docs.hanphone.cn/docs/项目/cloud-disk/网关与鉴权.html)** — Spring Cloud Gateway + `RedissonReactiveClient`，避免 Netty event loop 被 Redis 同步操作阻塞，尖峰 2,000 并发 0 错误
@@ -156,13 +156,14 @@ curl -X PUT http://localhost:38080/my-bucket/hello.txt \
   -H "Content-Type: text/plain" \
   -d "Hello World!"
 
-# 秒传（携带 MD5，命中则跳过实际上传）
+# 秒传（携带 MD5；仅同 Bucket + 同 key 已存在时跳过字节上传）
 MD5=$(md5sum large-file.bin | cut -d' ' -f1)
 curl -X PUT http://localhost:38080/my-bucket/large-file.bin \
   -H "Authorization: Bearer $TOKEN" \
   -H "x-cloud-disk-md5: $MD5" \
   -T large-file.bin
 # 秒传命中时返回: { "data": { "instant": true } }
+# 同内容换一个 key 会正常写入并返回 201、instant=false
 
 # 下载对象（默认 302 跳转至预签名 URL，-L 跟随重定向）
 curl -L -X GET http://localhost:38080/my-bucket/hello.txt \

@@ -99,12 +99,10 @@ StorageBackendFactory.getBackend(bucketName)
 
 ```
 1. 客户端计算文件 MD5 → PUT /bucket/key + Header: x-cloud-disk-md5
-2. 服务端构造 Redis Key: upload:hash:{md5}:{size}
-3. GET 命中 → 验证 MinIO 文件仍存在 → 返回 instant=true（~5ms）
-4. GET 未命中 → 正常上传 → 同步写 Redis（365 天 TTL）
+2. 服务端构造 Redis Key: upload:hash:{bucket}:{md5}:{size}
+3. GET 命中且缓存 objectKey 与请求 key 相同 → 验证存储对象仍存在 → 返回 instant=true
+4. 命中时按 5 分钟节流补发索引事件；未命中或 key 不一致 → 正常上传（201 instant=false）并写 Redis（365 天 TTL）
 ```
-
-加速比示例：1GB 文件首次上传 70s，秒传 ~15ms，加速 **4666 倍**。
 
 ### 3.3 分片上传 (UUID v7)
 
@@ -141,13 +139,13 @@ NORMAL → RECYCLED（30 天）→ DELETED（物理清理）
 
 ### 3.6 Redis Cluster 热点打散 (HotKeyUtil)
 
-**问题**：秒传缓存 Key `upload:hash:{md5}:{size}` 是热点（高频上传同一文件）。Redis Cluster 中单个 hash slot 会被频繁访问，节点 CPU 不均衡。
+**问题**：秒传缓存 Key `upload:hash:{bucket}:{md5}:{size}` 是热点（高频上传同一文件）。Redis Cluster 中单个 hash slot 会被频繁访问，节点 CPU 不均衡。
 
 **方案**：创建 3 个 hash-tag 副本，将同一逻辑 Key 分散到不同 slot：
 ```
-{shard:0}:upload:hash:{md5}:{size}  →  slot A
-{shard:1}:upload:hash:{md5}:{size}  →  slot B
-{shard:2}:upload:hash:{md5}:{size}  →  slot C
+{shard:0}:upload:hash:{bucket}:{md5}:{size}  →  slot A
+{shard:1}:upload:hash:{bucket}:{md5}:{size}  →  slot B
+{shard:2}:upload:hash:{bucket}:{md5}:{size}  →  slot C
 ```
 读操作随机选一个副本，写操作写全部 3 个副本。3 个 master 节点负载均衡，偏差 <20%。
 

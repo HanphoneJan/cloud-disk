@@ -93,10 +93,11 @@ class RecycleControllerTest {
         @Test
         @DisplayName("正常恢复返回成功")
         void shouldRestoreSuccessfully() throws Exception {
-            doNothing().when(recycleService).restoreObject(eq(1L), anyLong());
+            doNothing().when(recycleService).restoreObject(eq(1L), anyLong(), eq(100L));
 
             mockMvc.perform(post("/admin/recycle/{objectId}/restore?bucketId=1", 1)
-                            .accept(MediaType.APPLICATION_JSON))
+                            .accept(MediaType.APPLICATION_JSON)
+                            .header("X-User-Id", "100"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200));
         }

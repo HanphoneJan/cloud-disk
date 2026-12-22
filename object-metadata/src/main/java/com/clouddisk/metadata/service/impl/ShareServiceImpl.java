@@ -43,8 +43,11 @@ public class ShareServiceImpl implements ShareService {
         BucketInfo bucket = bucketInfoMapper.selectOne(
                 new LambdaQueryWrapper<BucketInfo>()
                         .eq(BucketInfo::getBucketName, request.getBucketName()));
-        if (bucket == null) {
+        if (bucket == null || bucket.getStatus() != BucketInfo.Status.ACTIVE) {
             throw new BucketNotFoundException(request.getBucketName());
+        }
+        if (userId == null || !userId.equals(bucket.getOwnerUserId())) {
+            throw new BaseException(S3ErrorCode.ACCESS_DENIED, "Access Denied.");
         }
 
         // 生成短码（8 字节随机 → Base64URL）
