@@ -24,7 +24,11 @@ public interface StorageBackend {
 
     void removeObject(String bucketName, String objectKey);
 
-    List<String> removeObjects(String bucketName, List<String> keys);
+    /**
+     * 批量删除对象。返回逐 key 结果：成功项进 deleted，明确失败项进 errors。
+     * 整批不可用（连接失败、服务端整体异常）时抛异常，调用方按整批失败处理。
+     */
+    DeleteResult removeObjects(String bucketName, List<String> keys);
 
     ObjectStat copyObject(String srcBucket, String srcKey, String destBucket, String destKey);
 

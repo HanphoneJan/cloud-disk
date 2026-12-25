@@ -3,6 +3,7 @@ package com.clouddisk.storage.backend;
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
 import com.aliyun.oss.model.*;
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.common.storage.ObjectStat;
 import com.clouddisk.common.storage.PartInfo;
 import com.clouddisk.common.storage.StorageBackend;
@@ -119,7 +120,7 @@ public class OssStorageBackend implements StorageBackend {
     }
 
     @Override
-    public List<String> removeObjects(String bucketName, List<String> keys) {
+    public DeleteResult removeObjects(String bucketName, List<String> keys) {
         ensureClient();
         List<String> keyList = new ArrayList<>(keys);
         DeleteObjectsResult result = ossClient.deleteObjects(
@@ -127,7 +128,8 @@ public class OssStorageBackend implements StorageBackend {
         for (String deleted : result.getDeletedObjects()) {
             log.debug("OSS 批量删除: {}", deleted);
         }
-        return keys;
+        // OSS 的 deleteObjects 要么整批成功要么抛 OSSException，失败由调用方按整批失败处理
+        return DeleteResult.success(keys);
     }
 
     @Override

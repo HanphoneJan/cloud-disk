@@ -2,6 +2,7 @@ package com.clouddisk.storage.controller;
 
 import com.clouddisk.common.dto.Result;
 import com.clouddisk.common.sigv4.S3RequestMarker;
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.common.enums.S3ErrorCode;
 import com.clouddisk.common.exception.BaseException;
 import com.clouddisk.storage.dto.DeleteObjectsRequest;
@@ -176,19 +177,31 @@ public class ObjectController {
                     .toList();
         }
 
-        List<String> deleted = objectService.deleteObjects(bucket, keys);
+        DeleteResult deleted = objectService.deleteObjects(bucket, keys);
         if (S3RequestMarker.isS3(request)) {
             StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
                     .append("<DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
-            for (String key : deleted) {
+            for (String key : deleted.getDeleted()) {
                 xml.append("<Deleted><Key>").append(escapeXml(key)).append("</Key></Deleted>");
+            }
+            for (Map.Entry<String, String> error : deleted.getErrors().entrySet()) {
+                xml.append("<Error><Key>").append(escapeXml(error.getKey()))
+                        .append("</Key><Code>InternalError</Code><Message>")
+                        .append(escapeXml(error.getValue())).append("</Message></Error>");
             }
             xml.append("</DeleteResult>");
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_XML)
                     .body(xml.toString());
         }
-        return ResponseEntity.ok(Result.success(Map.of("Deleted", deleted)));
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("Deleted", deleted.getDeleted());
+        body.put("Errors", deleted.getErrors());
+        // 显式声明 JSON：类路径上有 Jackson XML 转换器时，不声明会被内容协商选成 XML，
+        // metadata 的 RestTemplate 反序列化就拿到空数据
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Result.success(body));
     }
 
     /**

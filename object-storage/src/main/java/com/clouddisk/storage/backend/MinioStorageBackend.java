@@ -1,5 +1,6 @@
 package com.clouddisk.storage.backend;
 
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.common.storage.ObjectStat;
 import com.clouddisk.common.storage.PartInfo;
 import com.clouddisk.common.storage.StorageBackend;
@@ -130,10 +131,12 @@ public class MinioStorageBackend implements StorageBackend {
     }
 
     @Override
-    public List<String> removeObjects(String bucketName, List<String> keys) {
+    public DeleteResult removeObjects(String bucketName, List<String> keys) {
         List<DeleteObject> objects = keys.stream()
                 .map(DeleteObject::new)
                 .toList();
+        DeleteResult result = new DeleteResult();
+        java.util.Set<String> failed = new java.util.HashSet<>();
         try {
             Iterable<io.minio.Result<DeleteError>> errors = minioClient.removeObjects(
                     RemoveObjectsArgs.builder()
@@ -142,14 +145,22 @@ public class MinioStorageBackend implements StorageBackend {
                             .build());
             for (io.minio.Result<DeleteError> error : errors) {
                 DeleteError e = error.get();
+                String key = e.objectName();
+                failed.add(key);
+                result.addError(key, e.code() + ": " + e.message());
                 log.warn("MinIO 批量删除失败: bucket={}, key={}, code={}, message={}",
-                        bucketName, e.objectName(), e.code(), e.message());
+                        bucketName, key, e.code(), e.message());
             }
         } catch (Exception e) {
             log.error("MinIO removeObjects 失败: bucket={}, keys={}", bucketName, keys, e);
             throw new RuntimeException("MinIO removeObjects failed: " + e.getMessage(), e);
         }
-        return keys;
+        for (String key : keys) {
+            if (!failed.contains(key)) {
+                result.addDeleted(key);
+            }
+        }
+        return result;
     }
 
     @Override

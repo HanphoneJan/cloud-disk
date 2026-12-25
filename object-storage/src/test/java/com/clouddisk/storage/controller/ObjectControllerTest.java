@@ -2,6 +2,7 @@ package com.clouddisk.storage.controller;
 
 import com.clouddisk.common.exception.GlobalExceptionHandler;
 import com.clouddisk.common.sigv4.S3RequestMarker;
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.storage.dto.ObjectData;
 import com.clouddisk.storage.dto.PresignedUrlResponse;
 import com.clouddisk.storage.dto.UploadInitResponse;
@@ -350,7 +351,7 @@ class ObjectControllerTest {
         @DisplayName("DeleteObjects：返回 S3 的 DeleteResult XML")
         void batchDeleteReturnsXml() throws Exception {
             when(objectService.deleteObjects("my-bucket", java.util.List.of("a.txt")))
-                    .thenReturn(java.util.List.of("a.txt"));
+                    .thenReturn(DeleteResult.success(java.util.List.of("a.txt")));
 
             mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                             .post("/{bucket}", "my-bucket")
@@ -362,6 +363,48 @@ class ObjectControllerTest {
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
                     .andExpect(content().string(org.hamcrest.Matchers.containsString(
                             "<Deleted><Key>a.txt</Key></Deleted>")));
+        }
+
+        @Test
+        @DisplayName("DeleteObjects：部分失败时 XML 同时带 Deleted 与 Error")
+        void batchDeletePartialFailureReturnsXmlErrors() throws Exception {
+            DeleteResult result = new DeleteResult();
+            result.addDeleted("a.txt");
+            result.addError("b.txt", "AccessDenied: denied");
+            when(objectService.deleteObjects("my-bucket", java.util.List.of("a.txt", "b.txt")))
+                    .thenReturn(result);
+
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .post("/{bucket}", "my-bucket")
+                            .param("delete", "")
+                            .requestAttr(S3RequestMarker.ATTRIBUTE, Boolean.TRUE)
+                            .contentType(MediaType.APPLICATION_XML)
+                            .content("<Delete><Object><Key>a.txt</Key></Object><Object><Key>b.txt</Key></Object></Delete>"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<Deleted><Key>a.txt</Key></Deleted>")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                            "<Error><Key>b.txt</Key><Code>InternalError</Code><Message>AccessDenied: denied</Message></Error>")));
+        }
+
+        @Test
+        @DisplayName("DeleteObjects：JSON 响应带 Deleted 与 Errors，供 metadata 内部调用判断逐 key 结果")
+        void batchDeleteJsonIncludesErrors() throws Exception {
+            DeleteResult result = new DeleteResult();
+            result.addDeleted("a.txt");
+            result.addError("b.txt", "io error");
+            when(objectService.deleteObjects("my-bucket", java.util.List.of("a.txt", "b.txt")))
+                    .thenReturn(result);
+
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .post("/{bucket}", "my-bucket")
+                            .param("delete", "")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"objects\":[{\"key\":\"a.txt\"},{\"key\":\"b.txt\"}]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$['data']['Deleted'][0]").value("a.txt"))
+                    .andExpect(jsonPath("$['data']['Errors']['b.txt']").value("io error"));
         }
 
         @Test

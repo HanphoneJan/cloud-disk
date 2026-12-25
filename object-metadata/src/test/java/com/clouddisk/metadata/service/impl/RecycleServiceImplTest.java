@@ -4,6 +4,7 @@ import com.clouddisk.common.enums.S3ErrorCode;
 import com.clouddisk.common.exception.BaseException;
 import com.clouddisk.metadata.entity.BucketInfo;
 import com.clouddisk.metadata.entity.ObjectInfo;
+import com.clouddisk.metadata.dto.InternalBatchDeleteResponse;
 import com.clouddisk.metadata.mapper.BucketInfoMapper;
 import com.clouddisk.metadata.mapper.ObjectInfoMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -14,10 +15,19 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -113,5 +123,101 @@ class RecycleServiceImplTest {
         service.permanentDelete(10L, 1L, 100L);
 
         verify(objectInfoMapper).delete(any());
+    }
+
+    private InternalBatchDeleteResponse batchResponse(List<String> deleted, Map<String, String> errors) {
+        InternalBatchDeleteResponse.DeleteData data = new InternalBatchDeleteResponse.DeleteData();
+        data.setDeleted(new ArrayList<>(deleted));
+        data.setErrors(new LinkedHashMap<>(errors));
+        InternalBatchDeleteResponse response = new InternalBatchDeleteResponse();
+        response.setCode(200);
+        response.setData(data);
+        return response;
+    }
+
+    @Test
+    @DisplayName("清空回收站：批量删除只删成功 key 的索引行，失败 key 保留")
+    void emptyRecycleBinDeletesOnlySuccessfulKeys() {
+        ObjectInfo a = recycled(10L, 1L);
+        ObjectInfo b = recycled(11L, 1L);
+        b.setObjectKey("/b.txt");
+        when(bucketInfoMapper.selectList(any())).thenReturn(List.of(bucket(1L, 100L)));
+        when(objectInfoMapper.selectList(any())).thenReturn(List.of(a, b));
+        when(restTemplate.postForObject(anyString(), any(), eq(InternalBatchDeleteResponse.class), eq("bucket-1")))
+                .thenReturn(batchResponse(List.of("a.txt"), Map.of("b.txt", "io error")));
+
+        service.emptyRecycleBin(100L);
+
+        ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
+        verify(restTemplate).postForObject(
+                eq("http://object-storage:38081/{bucket}?delete"),
+                body.capture(), eq(InternalBatchDeleteResponse.class), eq("bucket-1"));
+        @SuppressWarnings("unchecked")
+        HttpEntity<Map<String, Object>> entity = (HttpEntity<Map<String, Object>>) body.getValue();
+        assertEquals(MediaType.APPLICATION_JSON, entity.getHeaders().getContentType());
+        assertEquals(List.of(MediaType.APPLICATION_JSON), entity.getHeaders().getAccept());
+        @SuppressWarnings("unchecked")
+        List<Map<String, String>> objects = (List<Map<String, String>>) entity.getBody().get("objects");
+        assertEquals(List.of(Map.of("key", "a.txt"), Map.of("key", "b.txt")), objects);
+        verify(objectInfoMapper, times(1)).delete(any());
+    }
+
+    @Test
+    @DisplayName("清空回收站：整批调用超时保留全部索引行")
+    void emptyRecycleBinKeepsRowsWhenStorageCallFails() {
+        when(bucketInfoMapper.selectList(any())).thenReturn(List.of(bucket(1L, 100L)));
+        when(objectInfoMapper.selectList(any())).thenReturn(List.of(recycled(10L, 1L)));
+        when(restTemplate.postForObject(anyString(), any(), eq(InternalBatchDeleteResponse.class), eq("bucket-1")))
+                .thenThrow(new ResourceAccessException("Read timed out"));
+
+        service.emptyRecycleBin(100L);
+
+        verify(objectInfoMapper, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("过期清理：按 Bucket 批量调用，单 key 失败保留 RECYCLED 行")
+    void cleanExpiredObjectsKeepsFailedKey() {
+        ObjectInfo a = recycled(10L, 1L);
+        ObjectInfo b = recycled(11L, 1L);
+        b.setObjectKey("/b.txt");
+        when(objectInfoMapper.selectList(any())).thenReturn(List.of(a, b));
+        when(bucketInfoMapper.selectById(1L)).thenReturn(bucket(1L, 100L));
+        when(restTemplate.postForObject(anyString(), any(), eq(InternalBatchDeleteResponse.class), eq("bucket-1")))
+                .thenReturn(batchResponse(List.of("a.txt"), Map.of("b.txt", "io error")));
+
+        service.cleanExpiredObjects();
+
+        verify(restTemplate).postForObject(
+                eq("http://object-storage:38081/{bucket}?delete"),
+                any(), eq(InternalBatchDeleteResponse.class), eq("bucket-1"));
+        verify(objectInfoMapper, times(1)).update(isNull(), any());
+        verify(objectInfoMapper, times(1)).delete(any());
+    }
+
+    @Test
+    @DisplayName("清空回收站：超过 100 个对象按片分多次调用")
+    void emptyRecycleBinChunksByHundred() {
+        List<ObjectInfo> objects = new ArrayList<>();
+        for (int i = 0; i < 101; i++) {
+            objects.add(recycled(1000L + i, 1L));
+        }
+        when(bucketInfoMapper.selectList(any())).thenReturn(List.of(bucket(1L, 100L)));
+        when(objectInfoMapper.selectList(any())).thenReturn(objects);
+        when(restTemplate.postForObject(anyString(), any(), eq(InternalBatchDeleteResponse.class), eq("bucket-1")))
+                .thenAnswer(inv -> {
+                    @SuppressWarnings("unchecked")
+                    HttpEntity<Map<String, Object>> entity = (HttpEntity<Map<String, Object>>) inv.getArgument(1);
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, String>> keys = (List<Map<String, String>>) entity.getBody().get("objects");
+                    return batchResponse(keys.stream().map(k -> k.get("key")).toList(), Map.of());
+                });
+
+        service.emptyRecycleBin(100L);
+
+        verify(restTemplate, times(2)).postForObject(
+                eq("http://object-storage:38081/{bucket}?delete"),
+                any(), eq(InternalBatchDeleteResponse.class), eq("bucket-1"));
+        verify(objectInfoMapper, times(101)).delete(any());
     }
 }

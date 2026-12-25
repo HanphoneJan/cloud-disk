@@ -398,7 +398,7 @@ services:
       dockerfile: Dockerfile
       args:
         MODULE: object-metadata
-        JVM_OPTS: "-Xms128m -Xmx256m"
+        JVM_OPTS: "-Xms256m -Xmx512m"
     container_name: cloud-disk-object-metadata
     restart: unless-stopped
     ports:
@@ -428,14 +428,15 @@ services:
       XXL_JOB_EXECUTOR_PORT: 38092
       S3_KEY_ENCRYPTION_SECRET: ${S3_KEY_ENCRYPTION_SECRET:-dev-only-change-me-0123456789abcdef}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-cloud-disk-internal-token}
-      JVM_OPTS: "-Xms128m -Xmx256m"
+      MAX_CONCURRENT_REQUESTS: ${MAX_CONCURRENT_REQUESTS:-500}
+      JVM_OPTS: "-Xms256m -Xmx512m"
       SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2
       LOGGING_FILE_NAME: /var/log/cloud-disk/object-metadata.log
     volumes:
       - ${HOME}/opslab/cloud-disk/logs:/var/log/cloud-disk
     networks:
       - cloud-disk-net
-    mem_limit: 512M
+    mem_limit: 768M
 
 volumes:
   mysql_data:

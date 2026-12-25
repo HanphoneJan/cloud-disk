@@ -14,7 +14,7 @@ make config
 make package        # mvn clean package（含测试）
 make package-fast   # mvn clean package -DskipTests（跳过测试）
 make test           # mvn clean test
-mvn -o test         # 离线跑全部单测（当前 136 项）
+mvn -o test         # 离线跑全部单测（当前 148 项）
 make clean          # mvn clean
 
 # 初次启动全部服务
@@ -259,6 +259,8 @@ safety net. Two more things that bite after `docker compose down`:
 - Each module has its own `application.yml`; there is no `spring.profiles.active` switch
 - Service discovery via Nacos; all services read `NACOS_SERVER` env var (defaults to `localhost:38848`)
 - Sentinel rules loaded from Nacos config `sentinel-rules.json`; hardcoded defaults are the baseline and Nacos rules **override them per resource name** (never wholesale, so a stale config can't wipe protection). **Rule resource names are gateway route ids** (`object-storage-write`, `multipart-uploads`, `object-storage-get`, `list-objects`), not URL paths — a mismatch is silent (the rule just never fires), so `GatewayConfig` warns at startup (`matches no route id`) when a rule matches no declared route.
+- **Web stack split is deliberate**: `gateway` is WebFlux/Reactor Netty and must never do blocking calls on the event loop; `object-storage` and `object-metadata` stay on Spring MVC (blocking) because MinIO/OSS SDK, MyBatis-Plus, ShardingSphere-JDBC, Redisson and Spring AMQP are blocking APIs — WebFlux would only wrap them in `boundedElastic`. Both backend services enable virtual threads (`spring.threads.virtual.enabled: true`). On `object-metadata` the real concurrency ceiling is Hikari (`maximumPoolSize = 10` per data source in `ShardingSphereConfig`), and XXL-Job executors keep their own platform threads. **Virtual threads remove Tomcat's 200-thread cap, so `object-metadata` has `RequestConcurrencyFilter`** (`clouddisk.servlet.max-concurrent-requests` / `MAX_CONCURRENT_REQUESTS`, default 500, actuator excluded): without it 500-thread mixed / 2000-thread spike tests OOM'd with `Xmx256m`. Metadata now runs in a 768M container with `-Xms256m -Xmx512m` (`docker-compose.yml` and `dual/docker-compose.b.yml`); the other backend services are unchanged.
+- **Internal HTTP calls** (`object-metadata` → `object-storage`): `RestTemplateConfig` uses `SimpleClientHttpRequestFactory` with connect/read timeouts from `clouddisk.internal-http.*` (defaults 1000/10000 ms, env `INTERNAL_HTTP_CONNECT_TIMEOUT_MS` / `INTERNAL_HTTP_READ_TIMEOUT_MS`) plus the `X-Internal-Token` interceptor. `permanentDelete` calls single `DELETE /{bucket}/{key}`; `emptyRecycleBin` and `cleanExpiredObjects` call batch `POST /{bucket}?delete` in chunks of 100 keys. Batch delete returns per-key `DeleteResult` (`deleted` + `errors`) from `StorageBackend.removeObjects`; only deleted keys get `OBJECT_DELETED` events and index rows removed, failed keys keep the `RECYCLED` row for the next run. Both single and batch treat 404 as already missing; other errors / timeouts keep rows. **Jackson XML is on the classpath** (`jackson-dataformat-xml` for S3 XML), so Spring picks the XML converter before JSON: the metadata batch request must set `Content-Type`/`Accept: application/json` (`HttpEntity`) and `ObjectController` must return `ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)` for the non-S3 response — otherwise the call silently becomes XML and the parsed `Deleted`/`Errors` are empty.
 
 ### Infrastructure (Docker Compose)
 
@@ -267,7 +269,7 @@ Most published ports are offset +30000 from defaults (Redis starts at 37000, XXL
 Key resource allocations (from docker-compose.yml):
 - **gateway**: 768M container, JVM `-Xms256m -Xmx384m`, Netty workers=16, TCP backlog=4096
 - **object-storage**: 512M, JVM `-Xms128m -Xmx256m`
-- **object-metadata**: 512M, JVM `-Xms128m -Xmx256m`
+- **object-metadata**: 768M, JVM `-Xms256m -Xmx512m`（虚拟线程 + 并发闸门，见 Configuration）
 
 ### Benchmarks
 
@@ -284,7 +286,7 @@ Key resource allocations (from docker-compose.yml):
 
 ### Tests
 
-每个模块的单元测试都在 `src/test/java`，`mvn -o test` 136 项：
+每个模块的单元测试都在 `src/test/java`，`mvn -o test` 148 项：
 
 - `gateway` — `AuthFilterTest` 钉住 JWT/SigV4 分流，尤其是「只带 `X-Amz-Signature` 不能绕过鉴权」。
 - `common` — SigV4 验签（向量来自 botocore，不是自签自验）、验签过滤器、SK 加解密。

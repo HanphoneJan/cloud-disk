@@ -46,7 +46,7 @@ services:
       dockerfile: Dockerfile
       args:
         MODULE: object-metadata
-        JVM_OPTS: "-Xms128m -Xmx256m"
+        JVM_OPTS: "-Xms256m -Xmx512m"
     container_name: cloud-disk-object-metadata
     restart: unless-stopped
     network_mode: host
@@ -69,5 +69,6 @@ services:
       XXL_JOB_APPNAME: object-metadata
       XXL_JOB_EXECUTOR_PORT: 38092
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-cloud-disk-internal-token}
+      MAX_CONCURRENT_REQUESTS: ${MAX_CONCURRENT_REQUESTS:-500}
       JWT_SECRET: ${JWT_SECRET:-cloud-disk-jwt-secret-key-2026-must-be-256-bits!!}
-      JVM_OPTS: "-Xms128m -Xmx256m"
+      JVM_OPTS: "-Xms256m -Xmx512m"

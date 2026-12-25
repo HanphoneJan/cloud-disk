@@ -236,6 +236,19 @@ Sentinel 支持更细粒度的流控（QPS/线程数/关联/链路），Dashboar
 
 虚拟线程由 JVM 管理调度而非 OS，创建成本极低（~1KB vs 1MB 栈）。IO 阻塞时 JVM 自动挂起虚拟线程并复用平台线程。对象存储是典型 IO 密集型场景，虚拟线程消除了线程池调优的复杂性。
 
+本项目的落地：`object-storage` 和 `object-metadata` 都开了 `spring.threads.virtual.enabled: true`，保持 Spring MVC 的直白阻塞写法不变；`gateway` 是 WebFlux/Reactor Netty 事件循环，不适用也不需要。需要补几句实测代价：Java 21 下依赖里的 `synchronized` 仍可能 pin 住载体线程；Tomcat 的虚拟线程执行器**不再限制并发数**，实测 `object-metadata` 在 `-Xmx256m` 下跑 500 线程混合负载、2000 线程尖峰会堆溢出——所以加了 `RequestConcurrencyFilter` 信号量（默认 500，actuator 不排队）并把 metadata 改为 768M 容器 / `-Xms256m -Xmx512m`，改完 2000 线程尖峰 0 错误；并发瓶颈随后落到每个数据源 Hikari `maximumPoolSize=10`，XXL-Job 执行器仍用自己的平台线程池。
+
+### Q: 为什么业务服务不一起改成 WebFlux？
+
+业务服务依赖的是 MinIO/OSS SDK、MyBatis-Plus、ShardingSphere-JDBC、Redisson、Spring AMQP，全部是同步阻塞 API；改成 WebFlux 也只能在 `boundedElastic` 线程池里包着调，拿不到非阻塞收益，还多一套编程模型。所以只有只做路由/鉴权/限流的网关用响应式，业务服务用「Servlet 阻塞写法 + 虚拟线程」。反过来，网关的 Reactor Netty 事件循环绝不能再放同步 Redis 调用——2,000 并发尖峰曾因此把 16 个 worker 全卡死。
+
+### Q: 回收站删除为什么要同步调 `object-storage`，超时和批量删除怎么处理？
+
+- **保留同步**：删除路径需要「存储删成功才删索引行」的强语义，同步拿到结果最直接；失败行保留下一轮重试。全项目只有这一处服务间 HTTP 调用，用 `RestTemplate` + `@LoadBalanced`（实际无 LoadBalancer 依赖，按主机名解析）+ 拦截器统一注入 `X-Internal-Token`，没有引入 Feign/gRPC。
+- **超时**：`RestTemplateConfig` 用 `SimpleClientHttpRequestFactory` 显式配置连接 1s / 读取 10s，环境变量 `INTERNAL_HTTP_CONNECT_TIMEOUT_MS` / `INTERNAL_HTTP_READ_TIMEOUT_MS` 可覆盖。默认 `new RestTemplate()` 没有超时，下游卡住会一直占住 Tomcat 或 XXL-Job 线程；超时后异常沿原有失败路径处理（永久删除 500 保留行、清理记 failed、清空跳过）。
+- **批量**：永久删除是单对象 `DELETE /{bucket}/{key}`；清空回收站和过期清理按 100 个 key 一片调 `POST /{bucket}?delete`（复用 S3 DeleteObjects 入口，内部令牌放行）。服务端 `StorageBackend.removeObjects` 返回逐 key `DeleteResult`（`deleted` + `errors`），metadata 只删成功 key 的索引行，失败 key 保留 `RECYCLED`；只对成功 key 发 `OBJECT_DELETED`。批量只省往返，不改变逐 key 语义。404 单删/整批都按对象不存在处理，整批超时/5xx 保留该片全部索引行等下一轮重试。
+- **JSON 坑**：类路径上有 `jackson-dataformat-xml`（S3 XML 需要），RestTemplate 不显式指定 JSON 时请求和响应都会被 XML 转换器接管；metadata 端批量请求用 `HttpEntity` 明确 `Content-Type`/`Accept: application/json`，对象存储端的非 S3 响应也显式 `application/json`，否则 `Deleted`/`Errors` 解析为空（联调时已复现并修复）。
+
 ---
 
 ## 6. 面试演示流程建议

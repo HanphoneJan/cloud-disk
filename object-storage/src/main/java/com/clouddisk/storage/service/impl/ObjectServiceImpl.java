@@ -3,6 +3,7 @@ package com.clouddisk.storage.service.impl;
 import com.clouddisk.common.constant.RedisKeyConstants;
 import com.clouddisk.common.exception.BucketNotFoundException;
 import com.clouddisk.common.exception.ObjectNotFoundException;
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.common.storage.ObjectStat;
 import com.clouddisk.common.storage.StorageBackend;
 import com.clouddisk.common.util.HotKeyUtil;
@@ -204,10 +205,11 @@ public class ObjectServiceImpl implements ObjectService {
     }
 
     @Override
-    public List<String> deleteObjects(String bucketName, List<String> keys) {
+    public DeleteResult deleteObjects(String bucketName, List<String> keys) {
+        DeleteResult result;
         try {
             StorageBackend backend = storageBackendFactory.getBackend(bucketName);
-            backend.removeObjects(bucketName, keys);
+            result = backend.removeObjects(bucketName, keys);
         } catch (BucketNotFoundException e) {
             throw e;
         } catch (Exception e) {
@@ -215,10 +217,11 @@ public class ObjectServiceImpl implements ObjectService {
             throw new com.clouddisk.common.exception.BaseException(
                     com.clouddisk.common.enums.S3ErrorCode.INTERNAL_ERROR, "DeleteObjects failed: " + e.getMessage());
         }
-        for (String key : keys) {
+        // 只对后端确认删除成功的 key 发事件；失败项保留给调用方重试
+        for (String key : result.getDeleted()) {
             objectEventProducer.sendObjectDeletedEvent(bucketName, key);
         }
-        return keys;
+        return result;
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.clouddisk.storage.backend;
 
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.common.storage.ObjectStat;
 import com.clouddisk.common.storage.PartInfo;
 import com.clouddisk.common.storage.StorageBackend;
@@ -106,15 +107,18 @@ public class LocalStorageBackend implements StorageBackend {
     }
 
     @Override
-    public List<String> removeObjects(String bucketName, List<String> keys) {
+    public DeleteResult removeObjects(String bucketName, List<String> keys) {
+        DeleteResult result = new DeleteResult();
         for (String key : keys) {
             try {
                 Files.deleteIfExists(getObjectPath(bucketName, key));
+                result.addDeleted(key);
             } catch (IOException e) {
+                result.addError(key, e.getMessage());
                 log.warn("本地批量删除失败: bucket={}, key={}", bucketName, key, e);
             }
         }
-        return keys;
+        return result;
     }
 
     @Override

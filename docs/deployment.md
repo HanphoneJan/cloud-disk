@@ -43,10 +43,10 @@
 | XXL-Job         | 320M     |
 | Gateway         | 768M     |
 | object-storage  | 512M     |
-| object-metadata | 512M     |
-| **合计**  | ~5.6GB   |
+| object-metadata | 768M     |
+| **合计**  | ~5.75GB  |
 
-> 容器总限制约 5.6GB，宿主机还需为操作系统、Docker 运行时、日志缓存等预留空间，故推荐 16GB 内存。
+> 容器总限制约 5.75GB，宿主机还需为操作系统、Docker 运行时、日志缓存等预留空间，故推荐 16GB 内存。object-metadata 因开启虚拟线程后不再有 200 平台线程上限，需要更大的堆（`-Xms256m -Xmx512m`）并用 `RequestConcurrencyFilter`（默认 500）给并发上界。
 
 ### 软件要求
 
@@ -272,6 +272,9 @@ Gateway (38080) 根据请求路径和方法自动路由到后端服务：
 | `XXL_JOB_EXECUTOR_PORT` | `38092`                                | XXL-Job 执行器端口       |
 | `S3_KEY_ENCRYPTION_SECRET` | —                                     | Access Key 的 SK 加密主密钥（缺失则启动失败） |
 | `INTERNAL_API_TOKEN` | `cloud-disk-internal-token` | 内部调用令牌（与 object-storage 一致，用于回收站删除） |
+| `INTERNAL_HTTP_CONNECT_TIMEOUT_MS` | `1000` | 调 object-storage 的连接超时（毫秒） |
+| `INTERNAL_HTTP_READ_TIMEOUT_MS` | `10000` | 调 object-storage 的读取超时（毫秒，按一片批量请求计） |
+| `MAX_CONCURRENT_REQUESTS` | `500` | metadata 同时进入业务链路的请求上限（`RequestConcurrencyFilter`，actuator 不占用）；虚拟线程下防止突发并发打爆堆，需与 `-Xmx512m` 配套 |
 
 > **老数据卷需要补列**：`sql/init.sql` 只在空卷初始化时执行。已有环境如果缺 `access_key` 表或 `share_link.user_id` 列，`/api/access-keys` 与全部分享接口会 500（`Unknown column`）。补完 DDL 要重启 `object-metadata`——ShardingSphere 缓存表结构，光 `ALTER` 不生效。
 
@@ -1303,7 +1306,9 @@ curl -X POST "http://localhost:38080/admin/recycle/42/restore?bucketId=7" \
 }
 ```
 
-> 回收站中的记录默认保留 30 天，`RecycleServiceImpl.cleanExpiredObjects()` 通过 XXL-Job `recycleCleanupHandler` 每天凌晨 3 点自动清理过期记录（标记 DELETED → 物理删除存储文件 → 删除 DB 记录）。
+> 回收站中的记录默认保留 30 天，`RecycleServiceImpl.cleanExpiredObjects()` 通过 XXL-Job `recycleCleanupHandler` 每天凌晨 3 点自动清理过期记录（按 Bucket 分组批量调 object-storage 删除，成功 key 标记 DELETED 并删除 DB 记录，失败 key 保留 RECYCLED 行等下一轮）。
+>
+> 清空回收站同样按每 100 个 key 一片调用 `POST /{bucket}?delete`；永久删除仍是单对象 `DELETE /{bucket}/{key}`。内部调用连接超时默认 1s、读取超时默认 10s（`INTERNAL_HTTP_CONNECT_TIMEOUT_MS` / `INTERNAL_HTTP_READ_TIMEOUT_MS`），超时或整批失败只保留索引行，不删除。
 >
 > **恢复的边界**：`DeleteObject` 在删除时已经调 `removeObject` 移除了存储里的字节，`restore` 只把 `object_info.status` 改回 `NORMAL`。恢复后的行会回到列表，但下载返回 404。要让文件也能恢复，得先改删除链路（移动到回收站前缀/桶），不是补一个接口就能解决。
 

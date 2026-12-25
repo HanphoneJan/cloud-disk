@@ -1,5 +1,6 @@
 package com.clouddisk.storage.service;
 
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.storage.dto.PresignedUrlResponse;
 import com.clouddisk.storage.dto.UploadInitResponse;
 
@@ -25,7 +26,7 @@ public interface ObjectService {
 
     void deleteObject(String bucketName, String objectKey);
 
-    List<String> deleteObjects(String bucketName, List<String> keys);
+    DeleteResult deleteObjects(String bucketName, List<String> keys);
 
     Map<String, String> copyObject(String srcBucket, String srcKey, String destBucket, String destKey,
             Long userId);

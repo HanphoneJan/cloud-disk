@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.clouddisk.common.constant.BusinessConstants;
 import com.clouddisk.common.exception.BaseException;
 import com.clouddisk.common.enums.S3ErrorCode;
+import com.clouddisk.metadata.dto.InternalBatchDeleteResponse;
 import com.clouddisk.metadata.entity.BucketInfo;
 import com.clouddisk.metadata.entity.ObjectInfo;
 import com.clouddisk.metadata.mapper.BucketInfoMapper;
@@ -13,16 +14,27 @@ import com.clouddisk.metadata.service.RecycleService;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RecycleServiceImpl implements RecycleService {
+
+    /** 批量调用 object-storage 时每片的 key 数量；与清理任务单批 100 条对齐，读取超时按一片计 */
+    private static final int STORAGE_DELETE_CHUNK_SIZE = 100;
 
     private final ObjectInfoMapper objectInfoMapper;
     private final BucketInfoMapper bucketInfoMapper;
@@ -79,8 +91,8 @@ public class RecycleServiceImpl implements RecycleService {
 
     /**
      * 回收站过期清理 —— XXL-Job 调度，建议每天凌晨 3 点执行
-     * 将超过 30 天的 RECYCLED 对象标记为 DELETED，并物理删除 MinIO 文件
-     * 采用分页批处理，避免一次性加载大量数据导致 OOM
+     * 将超过 30 天的 RECYCLED 对象标记为 DELETED，并物理删除存储文件
+     * 采用分页批处理，避免一次性加载大量数据导致 OOM；每批按 Bucket 分组批量调 object-storage
      */
     @Override
     @XxlJob("recycleCleanupHandler")
@@ -102,31 +114,40 @@ public class RecycleServiceImpl implements RecycleService {
 
             log.info("回收站过期清理: 本批次 {} 个过期对象", expired.size());
             int failed = 0;
+
+            Map<Long, List<ObjectInfo>> byBucket = new LinkedHashMap<>();
             for (ObjectInfo obj : expired) {
-                // 物理删除存储文件：404 视为文件已不存在；其它失败保留 RECYCLED 行等下一轮
-                try {
-                    BucketInfo bucket = bucketInfoMapper.selectById(obj.getBucketId());
-                    if (bucket != null) {
-                        deleteStorageObject(bucket.getBucketName(), obj.getObjectKey());
+                byBucket.computeIfAbsent(obj.getBucketId(), k -> new ArrayList<>()).add(obj);
+            }
+
+            for (Map.Entry<Long, List<ObjectInfo>> entry : byBucket.entrySet()) {
+                BucketInfo bucket = bucketInfoMapper.selectById(entry.getKey());
+                List<ObjectInfo> group = entry.getValue();
+                Map<String, String> deleteFailures = bucket == null
+                        ? Map.of()
+                        : deleteStorageObjects(bucket.getBucketName(),
+                                group.stream().map(ObjectInfo::getObjectKey).toList());
+
+                for (ObjectInfo obj : group) {
+                    if (deleteFailures.containsKey(obj.getObjectKey())) {
+                        log.error("回收站清理: 物理删除文件失败, 稍后重试: bucket={}, key={}, reason={}",
+                                obj.getBucketId(), obj.getObjectKey(), deleteFailures.get(obj.getObjectKey()));
+                        failed++;
+                        continue;
                     }
-                } catch (Exception e) {
-                    log.error("回收站清理: 物理删除文件失败, 稍后重试: bucket={}, key={}",
-                            obj.getBucketId(), obj.getObjectKey(), e);
-                    failed++;
-                    continue;
+
+                    objectInfoMapper.update(null,
+                            new LambdaUpdateWrapper<ObjectInfo>()
+                                    .eq(ObjectInfo::getId, obj.getId())
+                                    .set(ObjectInfo::getStatus, ObjectInfo.Status.DELETED));
+
+                    objectInfoMapper.delete(
+                            new LambdaQueryWrapper<ObjectInfo>()
+                                    .eq(ObjectInfo::getId, obj.getId())
+                                    .eq(ObjectInfo::getBucketId, obj.getBucketId()));
+                    log.info("回收站对象已过期清理: id={}, key={}", obj.getId(), obj.getObjectKey());
+                    processed++;
                 }
-
-                objectInfoMapper.update(null,
-                        new LambdaUpdateWrapper<ObjectInfo>()
-                                .eq(ObjectInfo::getId, obj.getId())
-                                .set(ObjectInfo::getStatus, ObjectInfo.Status.DELETED));
-
-                objectInfoMapper.delete(
-                        new LambdaQueryWrapper<ObjectInfo>()
-                                .eq(ObjectInfo::getId, obj.getId())
-                                .eq(ObjectInfo::getBucketId, obj.getBucketId()));
-                log.info("回收站对象已过期清理: id={}, key={}", obj.getId(), obj.getObjectKey());
-                processed++;
             }
 
             if (expired.size() < batchSize || failed == expired.size()) {
@@ -186,23 +207,29 @@ public class RecycleServiceImpl implements RecycleService {
                             .eq(ObjectInfo::getBucketId, bucket.getId())
                             .eq(ObjectInfo::getStatus, ObjectInfo.Status.RECYCLED));
 
-            for (ObjectInfo obj : recycled) {
-                try {
-                    deleteStorageObject(bucket.getBucketName(), obj.getObjectKey());
-                } catch (Exception e) {
-                    log.error("清空回收站: 删除文件失败，跳过该对象: bucket={}, key={}",
-                            bucket.getBucketName(), obj.getObjectKey(), e);
-                    continue;
-                }
-                try {
-                    objectInfoMapper.delete(
-                            new LambdaQueryWrapper<ObjectInfo>()
-                                    .eq(ObjectInfo::getId, obj.getId())
-                                    .eq(ObjectInfo::getBucketId, obj.getBucketId()));
-                    deleted++;
-                } catch (Exception e) {
-                    log.warn("清空回收站跳过失败文件: bucket={}, key={}",
-                            bucket.getBucketName(), obj.getObjectKey());
+            for (int from = 0; from < recycled.size(); from += STORAGE_DELETE_CHUNK_SIZE) {
+                List<ObjectInfo> chunk = recycled.subList(
+                        from, Math.min(from + STORAGE_DELETE_CHUNK_SIZE, recycled.size()));
+                Map<String, String> failures = deleteStorageObjects(
+                        bucket.getBucketName(),
+                        chunk.stream().map(ObjectInfo::getObjectKey).toList());
+
+                for (ObjectInfo obj : chunk) {
+                    if (failures.containsKey(obj.getObjectKey())) {
+                        log.error("清空回收站: 删除文件失败，跳过该对象: bucket={}, key={}, reason={}",
+                                bucket.getBucketName(), obj.getObjectKey(), failures.get(obj.getObjectKey()));
+                        continue;
+                    }
+                    try {
+                        objectInfoMapper.delete(
+                                new LambdaQueryWrapper<ObjectInfo>()
+                                        .eq(ObjectInfo::getId, obj.getId())
+                                        .eq(ObjectInfo::getBucketId, obj.getBucketId()));
+                        deleted++;
+                    } catch (Exception e) {
+                        log.warn("清空回收站跳过失败文件: bucket={}, key={}",
+                                bucket.getBucketName(), obj.getObjectKey());
+                    }
                 }
             }
         }
@@ -217,8 +244,9 @@ public class RecycleServiceImpl implements RecycleService {
     }
 
     /**
-     * 调 object-storage 删除对象。404 视为文件已不存在；其它错误继续上抛，
-     * 由调用方决定保留索引行还是报错。内部令牌由 RestTemplate 拦截器统一注入。
+     * 调 object-storage 删除单个对象。404 视为文件已不存在；其它错误继续上抛，
+     * 由调用方决定保留索引行还是报错。内部令牌由 RestTemplate 拦截器统一注入，
+     * 连接/读取超时由 RestTemplateConfig 统一配置。
      */
     private void deleteStorageObject(String bucketName, String objectKey) {
         String key = stripLeadingSlash(objectKey);
@@ -228,5 +256,66 @@ public class RecycleServiceImpl implements RecycleService {
         } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
             log.warn("object-storage 返回 404，文件已不存在: bucket={}, key={}", bucketName, objectKey);
         }
+    }
+
+    /**
+     * 批量调 object-storage 删除对象（POST /{bucket}?delete，按 {@link #STORAGE_DELETE_CHUNK_SIZE} 分片）。
+     *
+     * <p>逐 key 返回删除失败的原始 objectKey -> 原因（空 Map 表示全部成功）。整片请求失败
+     * （超时 / 5xx / 连接失败）时该片全部视为失败，索引行保留到下一轮重试；返回 404 与单对象
+     * 删除语义一致，按对象已不存在处理。内部令牌由 RestTemplate 拦截器统一注入。
+     */
+    private Map<String, String> deleteStorageObjects(String bucketName, List<String> objectKeys) {
+        Map<String, String> failures = new LinkedHashMap<>();
+        for (int from = 0; from < objectKeys.size(); from += STORAGE_DELETE_CHUNK_SIZE) {
+            List<String> chunk = objectKeys.subList(
+                    from, Math.min(from + STORAGE_DELETE_CHUNK_SIZE, objectKeys.size()));
+            List<String> normalizedKeys = new ArrayList<>();
+            List<Map<String, String>> objects = new ArrayList<>();
+            for (String objectKey : chunk) {
+                String key = stripLeadingSlash(objectKey);
+                normalizedKeys.add(key);
+                objects.add(Map.of("key", key));
+            }
+
+            try {
+                // 显式 JSON：类路径上的 Jackson XML 转换器会先于 JSON 被选中，不设会写成/读成 XML
+                HttpHeaders headers = new HttpHeaders();
+                headers.setContentType(MediaType.APPLICATION_JSON);
+                headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+                HttpEntity<Map<String, Object>> request =
+                        new HttpEntity<>(Map.of("objects", objects), headers);
+                InternalBatchDeleteResponse response = restTemplate.postForObject(
+                        "http://object-storage:38081/{bucket}?delete",
+                        request,
+                        InternalBatchDeleteResponse.class,
+                        bucketName);
+                InternalBatchDeleteResponse.DeleteData data = response != null ? response.getData() : null;
+                Map<String, String> errors = data != null && data.getErrors() != null
+                        ? data.getErrors() : Map.of();
+                Set<String> deleted = new HashSet<>(data != null && data.getDeleted() != null
+                        ? data.getDeleted() : List.of());
+
+                for (int i = 0; i < chunk.size(); i++) {
+                    String objectKey = chunk.get(i);
+                    String key = normalizedKeys.get(i);
+                    if (errors.containsKey(key)) {
+                        failures.put(objectKey, errors.get(key));
+                    } else if (!deleted.contains(key)) {
+                        failures.put(objectKey, "object-storage 未返回该 key 的删除结果");
+                    }
+                }
+            } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+                log.warn("object-storage 返回 404，文件已不存在: bucket={}, keys={}",
+                        bucketName, normalizedKeys);
+            } catch (Exception e) {
+                log.error("批量调用 object-storage 删除文件失败: bucket={}, keys={}",
+                        bucketName, normalizedKeys, e);
+                for (String objectKey : chunk) {
+                    failures.put(objectKey, "object-storage 调用失败: " + e.getMessage());
+                }
+            }
+        }
+        return failures;
     }
 }

@@ -218,7 +218,7 @@ com.clouddisk.metadata
 ├── config
 │   ├── MyMetaObjectHandler.java     # MyBatis-Plus 自动填充 createdAt/updatedAt
 │   ├── RabbitMqConfig.java          # RabbitMQ 消费者配置
-│   ├── RestTemplateConfig.java      # RestTemplate 配置（用于跨服务 HTTP 调用）
+│   ├── RestTemplateConfig.java      # RestTemplate 配置：连接/读取超时（默认 1s/10s）+ 内部令牌拦截器
 │   ├── ShardingSphereConfig.java    # ShardingSphere 分库分表 + 读写分离
 │   └── XxlJobConfig.java            # XXL-Job 执行器配置
 ├── consumer
@@ -251,6 +251,21 @@ com.clouddisk.metadata
 │   └── impl/                        # 各接口的实现
 └── MetadataApplication.java         # 启动类
 ```
+
+### 2.4 线程模型与内部调用约定
+
+| 模块 | Web 模型 | 线程模型 | 说明 |
+|------|---------|---------|------|
+| `gateway` | Spring Cloud Gateway（WebFlux + Reactor Netty） | 固定 16 个 Netty event loop | 全链路非阻塞；禁止在过滤器里做同步 Redis/HTTP 调用 |
+| `object-storage` | Spring MVC（Servlet） | `spring.threads.virtual.enabled: true` | MinIO/OSS SDK 是同步阻塞 API，保持阻塞写法 + 虚拟线程 |
+| `object-metadata` | Spring MVC（Servlet） | `spring.threads.virtual.enabled: true` | 虚拟线程不再有 Tomcat 的 200 平台线程数上限，因此用 `RequestConcurrencyFilter` 信号量限制同时进入业务链路的请求数（`clouddisk.servlet.max-concurrent-requests` / `MAX_CONCURRENT_REQUESTS`，默认 500，actuator 不排队）；内存从 512M/256m 提到 768M 容器 / `-Xms256m -Xmx512m`。之后真正的并发瓶颈是 ShardingSphere 下每个数据源 Hikari `maximumPoolSize=10`；XXL-Job 执行器仍用自己的平台线程池 |
+
+`object-metadata` → `object-storage` 的内部 HTTP 调用（`RestTemplateConfig`）：
+
+- 超时：`clouddisk.internal-http.connect-timeout-ms`（默认 1000）/ `read-timeout-ms`（默认 10000），环境变量 `INTERNAL_HTTP_CONNECT_TIMEOUT_MS` / `INTERNAL_HTTP_READ_TIMEOUT_MS`；没有重试，超时异常由调用方按失败保留索引行处理。
+- 令牌：拦截器统一注入 `X-Internal-Token`，`object-storage` 的 `BucketOwnerFilter` 匹配后放行，不走用户身份。
+- 接口：永久删除是单对象 `DELETE /{bucket}/{key}`；清空回收站与过期清理按 100 个 key 一片（`STORAGE_DELETE_CHUNK_SIZE`）调 `POST /{bucket}?delete`，请求体 `{"objects":[{"key":...}]}`，响应 `data.Deleted` 与 `data.Errors`，只删成功 key 的索引行、失败 key 保留 `RECYCLED`；单删与批量 404 都视为对象已不存在。
+- JSON 坑：类路径里有 `jackson-dataformat-xml`（S3 XML 需要），Spring 会优先选 XML 转换器。批量请求必须用 `HttpEntity` 显式设置 `Content-Type` / `Accept: application/json`，`object-storage` 非 S3 分支的 `ResponseEntity` 也必须显式 `.contentType(MediaType.APPLICATION_JSON)`；否则请求和响应会变成 XML，`Deleted`/`Errors` 解析为空。
 
 ---
 

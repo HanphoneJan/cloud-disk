@@ -2,6 +2,7 @@ package com.clouddisk.storage.service.impl;
 
 import com.clouddisk.common.exception.BaseException;
 import com.clouddisk.common.enums.S3ErrorCode;
+import com.clouddisk.common.storage.DeleteResult;
 import com.clouddisk.common.storage.ObjectStat;
 import com.clouddisk.common.storage.StorageBackend;
 import com.clouddisk.storage.backend.StorageBackendFactory;
@@ -15,6 +16,7 @@ import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;
 
 import java.io.ByteArrayInputStream;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -131,5 +133,34 @@ class ObjectServiceImplTest {
 
         assertEquals("etag-copy", result.get("ETag"));
         verify(backend).copyObject("mine", "/a", "dest", "/b");
+    }
+
+    @Test
+    @DisplayName("批量删除只对成功 key 发事件，失败 key 留在结果里")
+    void batchDeleteEmitsEventsOnlyForDeletedKeys() {
+        DeleteResult result = new DeleteResult();
+        result.addDeleted("a.txt");
+        result.addError("b.txt", "io error");
+        when(backend.removeObjects("my-bucket", List.of("a.txt", "b.txt"))).thenReturn(result);
+
+        DeleteResult actual = service.deleteObjects("my-bucket", List.of("a.txt", "b.txt"));
+
+        assertEquals(List.of("a.txt"), actual.getDeleted());
+        assertEquals("io error", actual.getErrors().get("b.txt"));
+        verify(eventProducer).sendObjectDeletedEvent("my-bucket", "a.txt");
+        verify(eventProducer, never()).sendObjectDeletedEvent("my-bucket", "b.txt");
+    }
+
+    @Test
+    @DisplayName("批量删除后端整批异常时抛 INTERNAL_ERROR，不发任何事件")
+    void batchDeleteBackendFailureThrows() {
+        when(backend.removeObjects("my-bucket", List.of("a.txt")))
+                .thenThrow(new RuntimeException("minio down"));
+
+        BaseException ex = assertThrows(BaseException.class,
+                () -> service.deleteObjects("my-bucket", List.of("a.txt")));
+
+        assertEquals(S3ErrorCode.INTERNAL_ERROR, ex.getErrorCode());
+        verify(eventProducer, never()).sendObjectDeletedEvent(anyString(), anyString());
     }
 }
