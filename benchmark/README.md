@@ -150,7 +150,7 @@ bash scripts/run-all.sh auth
 bash scripts/run-all.sh upload
 
 # 自定义文件大小 (直接调用 JMeter)
-JMETER=~/jmeter/apache-jmeter-5.6.3/bin/jmeter
+JMETER=~/.local/share/jmeter/apache-jmeter-5.6.3/bin/jmeter
 $JMETER -n -t jmx/03-upload-small.jmx -q config/test.properties \
   -Jfile.size.kb=100 -Jupload.threads=200 -Jupload.loops=3 \
   -l reports/upload-custom.jtl
@@ -175,7 +175,7 @@ $JMETER -g reports/upload-custom.jtl -o reports/upload-custom-dashboard
 bash scripts/run-all.sh multipart
 
 # 自定义分片参数 (10片 × 10MB = 100MB文件)
-JMETER=~/jmeter/apache-jmeter-5.6.3/bin/jmeter
+JMETER=~/.local/share/jmeter/apache-jmeter-5.6.3/bin/jmeter
 $JMETER -n -t jmx/04-upload-multipart.jmx -q config/test.properties \
   -Jmultipart.threads=10 -Jpart.size.kb=10240 -Jparts=10 \
   -l reports/multipart-custom.jtl
@@ -227,7 +227,7 @@ watch -n 2 'docker stats --no-stream --format "{{.Name}}: CPU={{.CPUPerc}}" clou
 bash scripts/run-all.sh soak
 
 # 自定义时长 (1小时)
-JMETER=~/jmeter/apache-jmeter-5.6.3/bin/jmeter
+JMETER=~/.local/share/jmeter/apache-jmeter-5.6.3/bin/jmeter
 $JMETER -n -t jmx/07-soak-endurance.jmx -q config/test.properties \
   -Jsoak.threads=200 -Jduration=3600 \
   -l reports/soak-1h.jtl
@@ -287,7 +287,7 @@ bash scripts/run-all.sh spike
 
 ```bash
 # 示例: 高并发自定义 (测试 → 报告 两步分离)
-JMETER=~/jmeter/apache-jmeter-5.6.3/bin/jmeter
+JMETER=~/.local/share/jmeter/apache-jmeter-5.6.3/bin/jmeter
 
 # 第一步: 运行测试，生成 JTL
 $JMETER -n \

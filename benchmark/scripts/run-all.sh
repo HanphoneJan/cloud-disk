@@ -9,7 +9,7 @@ BENCHMARK_DIR="$(dirname "$SCRIPT_DIR")"
 
 # --- JMeter discovery (cross-platform) ---
 # Priority: JMETER_HOME env var → PATH lookup → hardcoded default
-_DEFAULT_JMETER_HOME="/home/hanphone/jmeter/apache-jmeter-5.6.3"
+_DEFAULT_JMETER_HOME="/home/hanphone/.local/share/jmeter/apache-jmeter-5.6.3"
 
 if [ -n "${JMETER_HOME:-}" ]; then
     # User explicitly set JMETER_HOME
